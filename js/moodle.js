@@ -17,9 +17,10 @@ let userName = 'Anonymous';
 
 // ── File Extension Classification Sets & Badge Map ────────────
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif', 'heic']);
-const MS_DOC_EXTS = new Set(['doc', 'docx', 'xls', 'xlsx', 'csv']);
-const GOOGLE_DOC_EXTS = new Set(['ppt', 'pptx', 'odp', 'odt', 'ods', 'rtf']);
-const OFFICE_DOC_EXTS = new Set([...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
+const SUPERDOC_EXTS = new Set(['docx']);
+const MS_DOC_EXTS = new Set(['xls', 'xlsx', 'csv']);
+const GOOGLE_DOC_EXTS = new Set(['doc', 'ppt', 'pptx', 'odp', 'odt', 'ods', 'rtf']);
+const OFFICE_DOC_EXTS = new Set([...SUPERDOC_EXTS, ...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
 const VIDEO_EXTS = new Set(['mp4', 'webm', 'ogg', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'm4v', '3gp', 'ogv', 'ts', 'm2ts', 'vob', 'mpg', 'mpeg']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'aac', 'ogg', 'm4a', 'flac', 'wma', 'opus', 'aiff', 'alac', 'mid', 'midi']);
 
@@ -786,6 +787,161 @@ function loadPlyr() {
   return plyrPromise;
 }
 
+// Load SuperDoc on demand when a DOCX file is opened.
+let superDocPromise = null;
+let currentSuperDoc = null;
+let docLightboxSessionId = 0;
+
+function loadSuperDoc() {
+  if (window.SuperDoc) return Promise.resolve(window.SuperDoc);
+  if (superDocPromise) return superDocPromise;
+
+  superDocPromise = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[href*="superdoc"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn/superdoc.min.css';
+      document.head.appendChild(link);
+    }
+
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn/superdoc.min.js';
+    s.onload = () => {
+      if (window.SuperDoc) {
+        resolve(window.SuperDoc);
+      } else {
+        superDocPromise = null;
+        reject(new Error('SuperDoc failed to initialize'));
+      }
+    };
+    s.onerror = () => {
+      superDocPromise = null;
+      reject(new Error('Failed to load SuperDoc script'));
+    };
+    document.head.appendChild(s);
+  });
+  return superDocPromise;
+}
+
+function applySuperDocEmbedPdfTheme(SuperDocCtor, isDark) {
+  const root = document.documentElement;
+  root.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
+  if (!SuperDocCtor || typeof SuperDocCtor.createTheme !== 'function') return;
+
+  const font = 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const themeClass = SuperDocCtor.createTheme(isDark ? {
+    name: 'epdf-dark',
+    font,
+    radius: '6px',
+    colors: {
+      action: '#60a5fa',
+      actionHover: '#3b82f6',
+      actionText: '#0f172a',
+      bg: '#1f2937',
+      hoverBg: '#374151',
+      activeBg: '#4b5563',
+      disabledBg: '#111827',
+      text: '#f9fafb',
+      textMuted: '#9ca3af',
+      textDisabled: '#6b7280',
+      border: '#4b5563',
+    },
+    vars: {
+      '--sd-layout-page-bg': '#ffffff',
+      '--sd-ui-toolbar-bg': '#1f2937',
+      '--sd-ui-toolbar-button-text': '#f9fafb',
+      '--sd-ui-toolbar-button-hover-bg': '#374151',
+      '--sd-ui-toolbar-button-active-bg': '#4b5563',
+      '--sd-ui-toolbar-height': '32px',
+      '--sd-ui-dropdown-bg': '#1f2937',
+      '--sd-ui-dropdown-border': '#374151',
+      '--sd-ui-dropdown-text': '#f9fafb',
+      '--sd-ui-dropdown-hover-bg': '#374151',
+      '--sd-ui-dropdown-active-bg': '#4b5563',
+      '--sd-ui-dropdown-selected-text': '#60a5fa',
+      '--sd-ui-menu-bg': '#1f2937',
+      '--sd-ui-menu-border': '#374151',
+      '--sd-ui-menu-text': '#f9fafb',
+      '--sd-ui-menu-text-muted': '#9ca3af',
+      '--sd-ui-menu-item-hover-bg': '#374151',
+      '--sd-ui-menu-item-active-bg': '#4b5563',
+      '--sd-ui-menu-item-active-text': '#60a5fa',
+      '--sd-ui-surface-bg': '#1f2937',
+      '--sd-ui-surface-border': '#374151',
+      '--sd-ui-find-replace-input-bg': '#111827',
+      '--sd-ui-find-replace-input-border': '#4b5563',
+      '--sd-ui-find-replace-input-focus-border': '#60a5fa',
+      '--sd-ui-find-replace-btn-color': '#f9fafb',
+      '--sd-ui-find-replace-btn-hover-bg': '#374151',
+      '--sd-ui-find-replace-count-color': '#9ca3af',
+      '--sd-ui-find-replace-search-icon-color': '#9ca3af',
+      '--sd-ui-find-replace-toggle-active-bg': 'rgba(96, 165, 250, 0.2)',
+      '--sd-ui-find-replace-toggle-active-border': '#60a5fa',
+      '--sd-ui-find-replace-toggle-active-color': '#60a5fa',
+      '--sd-ui-tooltip-bg': '#f9fafb',
+      '--sd-ui-tooltip-text': '#111827',
+    },
+  } : {
+    name: 'epdf-light',
+    font,
+    radius: '6px',
+    colors: {
+      action: '#3b82f6',
+      actionHover: '#2563eb',
+      actionText: '#ffffff',
+      bg: '#ffffff',
+      hoverBg: '#f3f4f6',
+      activeBg: '#e5e7eb',
+      disabledBg: '#f9fafb',
+      text: '#111827',
+      textMuted: '#6b7280',
+      textDisabled: '#9ca3af',
+      border: '#d1d5db',
+    },
+    vars: {
+      '--sd-layout-page-bg': '#ffffff',
+      '--sd-ui-toolbar-bg': '#ffffff',
+      '--sd-ui-toolbar-button-text': '#111827',
+      '--sd-ui-toolbar-button-hover-bg': '#f3f4f6',
+      '--sd-ui-toolbar-button-active-bg': '#e5e7eb',
+      '--sd-ui-toolbar-height': '32px',
+    },
+  });
+  root.classList.add(themeClass);
+}
+
+function destroyCurrentSuperDoc() {
+  if (currentSuperDoc) {
+    try {
+      currentSuperDoc.destroy();
+    } catch (e) {}
+    currentSuperDoc = null;
+  }
+  const docxToolbar = document.getElementById('docx-toolbar');
+  const docxEditor = document.getElementById('docx-editor');
+  if (docxToolbar) docxToolbar.innerHTML = '';
+  if (docxEditor) docxEditor.innerHTML = '';
+  document.documentElement.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
+}
+
+function triggerDocDownload(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  if (filename) a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function printActiveDocx() {
+  document.body.classList.add('docx-printing');
+  const cleanup = () => document.body.classList.remove('docx-printing');
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 3000);
+  window.print();
+}
+
 function ensureEmbedPdfCloseRightmost(viewer) {
   if (!viewer) return;
   const inject = () => {
@@ -823,6 +979,7 @@ export function openDocLightbox(url, name, ext, push = true) {
   const lb = document.getElementById('doc-lightbox');
   const ifr = document.getElementById('doc-iframe');
   const pdfC = document.getElementById('pdf-container');
+  const docxC = document.getElementById('docx-container');
   const mediaC = document.getElementById('media-container');
   const loader = document.getElementById('doc-loader');
   const title = document.getElementById('doc-title');
@@ -830,13 +987,16 @@ export function openDocLightbox(url, name, ext, push = true) {
   const audioEl = document.getElementById('plyr-audio');
   if (!lb || !title) return;
 
+  const sessionId = ++docLightboxSessionId;
   title.textContent = name || 'Document';
+  lb.classList.remove('no-header');
 
   if (!ext && url) {
     const cleanUrl = url.split('?')[0].split('#')[0];
     ext = cleanUrl.split('.').pop().toLowerCase();
   }
 
+  const isDocx = SUPERDOC_EXTS.has(ext) || /\.docx(\?|#|$)/i.test(url);
   const isMsDoc = MS_DOC_EXTS.has(ext);
   const isGoogleDoc = GOOGLE_DOC_EXTS.has(ext);
   const isPdf = ext === 'pdf' || /\.pdf(\?|#|$)/i.test(url);
@@ -845,12 +1005,24 @@ export function openDocLightbox(url, name, ext, push = true) {
   const absoluteUrl = url.startsWith('http') ? url : window.location.origin + url;
 
   if (ifr) ifr.style.display = 'none';
-  if (pdfC) pdfC.style.display = 'none';
+  if (pdfC) {
+    pdfC.style.display = 'none';
+    pdfC.classList.remove('active');
+    pdfC.innerHTML = '';
+  }
+  if (docxC) {
+    docxC.style.display = 'none';
+    docxC.classList.remove('active');
+  }
+  destroyCurrentSuperDoc();
   if (mediaC) {
     mediaC.style.display = 'none';
     mediaC.classList.remove('active');
   }
-  if (loader) loader.style.display = 'none';
+  if (loader) {
+    loader.style.display = 'none';
+    loader.classList.remove('overlay-top');
+  }
   if (videoEl) {
     videoEl.style.display = 'none';
     videoEl.src = '';
@@ -890,6 +1062,131 @@ export function openDocLightbox(url, name, ext, push = true) {
         }
       }).catch(() => {});
     }
+  } else if (isDocx && docxC) {
+    lb.classList.add('no-header');
+    docxC.style.display = 'flex';
+    docxC.classList.add('active');
+    if (loader) {
+      loader.classList.add('overlay-top');
+      loader.style.display = 'flex';
+    }
+
+    let docSrc = absoluteUrl;
+    if (!docSrc.includes(CONFIG.API_BASE)) {
+      docSrc = api.getFileProxyUrl(absoluteUrl, { name });
+    }
+    let downloadUrl = absoluteUrl;
+    if (docSrc.includes('/api/moodle/file')) {
+      try {
+        const u = new URL(docSrc);
+        u.searchParams.set('download', '1');
+        downloadUrl = u.toString();
+      } catch (e) {}
+    }
+
+    const showDocxError = () => {
+      hideDocLoader();
+      lb.classList.remove('no-header');
+      destroyCurrentSuperDoc();
+      const editorEl = document.getElementById('docx-editor');
+      if (editorEl) {
+        editorEl.innerHTML = `
+          <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--text);">
+            <div style="font-weight:700;font-size:0.95rem;">Unable to preview this Word document.</div>
+            <a href="${escHtml(downloadUrl)}" class="res-btn btn-view" style="padding:10px 16px;font-size:0.85rem;text-decoration:none;" download>Download Document</a>
+          </div>`;
+      }
+    };
+
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    loadSuperDoc().then((SuperDocCtor) => {
+      if (sessionId !== docLightboxSessionId) return;
+      applySuperDocEmbedPdfTheme(SuperDocCtor, isDark);
+
+      const closeIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+      const downloadIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+      const printIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
+
+      currentSuperDoc = new SuperDocCtor({
+        selector: '#docx-editor',
+        document: docSrc,
+        title: (name || 'Document').replace(/\.docx$/i, ''),
+        documentMode: 'viewing',
+        allowSelectionInViewMode: true,
+        contained: true,
+        zoom: { initial: 100, mode: 'fit-width' },
+        telemetry: { enabled: false },
+        uiDisplayFallbackFont: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        ui: {
+          comments: false,
+          search: { replaceControls: false },
+          toolbar: {
+            container: '#docx-toolbar',
+            responsiveTo: 'container',
+            items: {
+              left: ['zoom'],
+              center: [],
+              right: ['search'],
+            },
+            customItems: [
+              {
+                type: 'button',
+                id: 'app-download',
+                region: 'left',
+                size: 'compact',
+                label: 'Download',
+                hideLabel: true,
+                tooltip: 'Download',
+                icon: downloadIcon,
+                allowWithoutEditor: true,
+                overflowPriority: 50,
+                onSelect: () => triggerDocDownload(downloadUrl, name),
+              },
+              {
+                type: 'button',
+                id: 'app-print',
+                region: 'left',
+                size: 'compact',
+                label: 'Print',
+                hideLabel: true,
+                tooltip: 'Print',
+                icon: printIcon,
+                allowWithoutEditor: true,
+                overflowPriority: 40,
+                onSelect: () => printActiveDocx(),
+              },
+              {
+                type: 'button',
+                id: 'app-close',
+                region: 'right',
+                size: 'compact',
+                label: 'Close',
+                hideLabel: true,
+                tooltip: 'Close',
+                icon: closeIcon,
+                allowWithoutEditor: true,
+                overflowPriority: 99999,
+                onSelect: () => closeDocLightbox(true),
+              },
+            ],
+          },
+        },
+        onReady: () => {
+          if (sessionId !== docLightboxSessionId) return;
+          hideDocLoader();
+        },
+        onContentError: ({ error }) => {
+          if (sessionId !== docLightboxSessionId) return;
+          console.error('SuperDoc failed to open DOCX:', error);
+          showDocxError();
+        },
+      });
+    }).catch((err) => {
+      if (sessionId !== docLightboxSessionId) return;
+      console.error('SuperDoc load failed:', err);
+      showDocxError();
+    });
   } else if (isMsDoc || isGoogleDoc || (!isPdf && !isVideo && !isAudio)) {
     if (loader) loader.style.display = 'flex';
     if (ifr) {
@@ -971,12 +1268,16 @@ export function openDocLightbox(url, name, ext, push = true) {
 
 export function hideDocLoader() {
   const loader = document.getElementById('doc-loader');
-  if (loader) loader.style.display = 'none';
+  if (loader) {
+    loader.style.display = 'none';
+    loader.classList.remove('overlay-top');
+  }
 }
 
 export function closeDocLightbox(fromUi = true) {
   const lb = document.getElementById('doc-lightbox');
   if (!lb) return;
+  docLightboxSessionId++;
   lb.classList.remove('show');
 
   if (window.currentPlyr) {
@@ -990,11 +1291,16 @@ export function closeDocLightbox(fromUi = true) {
     lb.classList.remove('no-header');
     const ifr = document.getElementById('doc-iframe');
     const pdfC = document.getElementById('pdf-container');
+    const docxC = document.getElementById('docx-container');
     const mediaC = document.getElementById('media-container');
+    const loader = document.getElementById('doc-loader');
     const videoEl = document.getElementById('plyr-video');
     const audioEl = document.getElementById('plyr-audio');
     if (ifr) ifr.src = '';
     if (pdfC) { pdfC.innerHTML = ''; pdfC.classList.remove('active'); }
+    if (docxC) { docxC.style.display = 'none'; docxC.classList.remove('active'); }
+    destroyCurrentSuperDoc();
+    if (loader) { loader.style.display = 'none'; loader.classList.remove('overlay-top'); }
     if (videoEl) {
       videoEl.pause?.();
       videoEl.src = '';

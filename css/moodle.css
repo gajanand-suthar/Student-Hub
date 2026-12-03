@@ -794,6 +794,14 @@
   background: transparent !important;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
+#docx-toolbar-sd .sd-toolbar-item:has(.sd-disabled) {
+  display: none !important;
+}
+#docx-toolbar-sd .toolbar-separator:first-child,
+#docx-toolbar-sd .toolbar-separator:last-child,
+#docx-toolbar-sd .toolbar-separator + .toolbar-separator {
+  display: none !important;
+}
 .docx-close-btn {
   flex-shrink: 0;
   width: 32px;
@@ -818,6 +826,21 @@
 [data-theme=dark] .docx-close-btn:hover {
   background: #374151;
 }
+#docx-ruler {
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #f3f4f6;
+  border-bottom: 1px solid #d1d5db;
+  min-height: 26px;
+  z-index: 9;
+}
+#docx-ruler:empty {
+  display: none;
+}
+[data-theme=dark] #docx-ruler {
+  background: #0d1117;
+  border-bottom-color: #374151;
+}
 #docx-editor {
   flex: 1;
   min-height: 0;
@@ -825,6 +848,12 @@
   position: relative;
   overflow: hidden;
   background: #f3f4f6;
+}
+#docx-editor,
+#docx-editor .superdoc,
+#docx-editor .superdoc__layers,
+#docx-editor .superdoc__sub-document {
+  overflow-anchor: none;
 }
 [data-theme=dark] #docx-editor { background: #0d1117; }
 #docx-editor .superdoc {

@@ -532,6 +532,7 @@ export async function openCourse(idx) {
 
     let html = '';
     let hasAny = false;
+    let hasDocx = false;
     sections.forEach((sec, si) => {
       if (!sec.modules || !sec.modules.length) return;
       // Skip simple layout labels, quizzes, and Announcements
@@ -559,6 +560,7 @@ export async function openCourse(idx) {
           mod.contents.forEach(f => {
             if (!f.fileurl) return;
             const ext = (f.filename || '').split('.').pop().toLowerCase();
+            if (SUPERDOC_EXTS.has(ext)) hasDocx = true;
             const size = f.filesize ? (f.filesize > 1048576 ? (f.filesize / 1048576).toFixed(1) + ' MB' : Math.ceil(f.filesize / 1024) + ' KB') : '';
             const isImage = IMAGE_EXTS.has(ext);
             const isPdf = ext === 'pdf';
@@ -600,6 +602,7 @@ export async function openCourse(idx) {
                 </div>`;
             } else if (isPdf || isOfficeDoc || isVideo || isAudio) {
               const onclickAction = `openDocLightbox(${escHtml(JSON.stringify(proxyUrl))},${escHtml(JSON.stringify(displayName))},${escHtml(JSON.stringify(ext))})`;
+              const warmAttr = SUPERDOC_EXTS.has(ext) ? ' onpointerenter="warmSuperDoc()"' : '';
               const isMedia = isVideo || isAudio;
               const btnIcon = isMedia
                 ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
@@ -612,7 +615,7 @@ export async function openCourse(idx) {
                   <span class="res-name">${escHtml(displayName)}</span>
                   ${size ? `<span class="res-size">${size}</span>` : ''}
                   <div class="res-actions">
-                    <button class="res-btn btn-view" onclick="${onclickAction}">
+                    <button class="res-btn btn-view"${warmAttr} onclick="${onclickAction}">
                       ${btnIcon}<span>${btnLabel}</span>
                     </button>
                     <a href="${escHtml(downloadProxyUrl)}" class="res-btn btn-download" download>
@@ -672,6 +675,7 @@ export async function openCourse(idx) {
       listEl.innerHTML = html;
       initStickyHeaders();
     }
+    if (hasDocx) scheduleWarmSuperDoc();
   } catch (e) {
     if (e.message === 'invalidtoken') {
       handleInvalidToken();
@@ -787,40 +791,70 @@ function loadPlyr() {
   return plyrPromise;
 }
 
-// Load SuperDoc on demand when a DOCX file is opened.
+// Load SuperDoc + its DOCX engine in parallel on demand when a DOCX file is opened.
+const SUPERDOC_CDN = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn';
+const DOCX_ENGINE_CDN = 'https://cdn.jsdelivr.net/npm/@superdoc/docx-engine@0.36.0/dist-cdn';
 let superDocPromise = null;
 let currentSuperDoc = null;
 let docLightboxSessionId = 0;
+
+function ensureStylesheet(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.appendChild(link);
+}
 
 function loadSuperDoc() {
   if (window.SuperDoc) return Promise.resolve(window.SuperDoc);
   if (superDocPromise) return superDocPromise;
 
-  superDocPromise = new Promise((resolve, reject) => {
-    if (!document.querySelector('link[href*="superdoc"]')) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn/superdoc.min.css';
-      document.head.appendChild(link);
-    }
+  ensureStylesheet(`${SUPERDOC_CDN}/superdoc.min.css`);
+  ensureStylesheet(`${DOCX_ENGINE_CDN}/style.css`);
 
+  // Pre-import the large DOCX engine module in parallel with superdoc.min.js
+  // so browser module cache already holds it when SuperDoc mounts.
+  const enginePreload = import(`${DOCX_ENGINE_CDN}/docx-engine.es.js`).catch(() => null);
+
+  const scriptLoad = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn/superdoc.min.js';
+    s.src = `${SUPERDOC_CDN}/superdoc.min.js`;
     s.onload = () => {
       if (window.SuperDoc) {
         resolve(window.SuperDoc);
       } else {
-        superDocPromise = null;
         reject(new Error('SuperDoc failed to initialize'));
       }
     };
-    s.onerror = () => {
-      superDocPromise = null;
-      reject(new Error('Failed to load SuperDoc script'));
-    };
+    s.onerror = () => reject(new Error('Failed to load SuperDoc script'));
     document.head.appendChild(s);
   });
+
+  superDocPromise = Promise.all([scriptLoad, enginePreload])
+    .then(([SuperDocCtor]) => SuperDocCtor)
+    .catch((err) => {
+      superDocPromise = null;
+      throw err;
+    });
   return superDocPromise;
+}
+
+export function warmSuperDoc() {
+  const conn = navigator.connection;
+  if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) {
+    return;
+  }
+  loadSuperDoc().catch(() => {});
+}
+
+function scheduleWarmSuperDoc() {
+  if (window.SuperDoc || superDocPromise) return;
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(() => warmSuperDoc(), { timeout: 2500 });
+  } else {
+    setTimeout(() => warmSuperDoc(), 800);
+  }
 }
 
 function applySuperDocEmbedPdfTheme(SuperDocCtor, isDark) {
@@ -919,8 +953,10 @@ function destroyCurrentSuperDoc() {
     currentSuperDoc = null;
   }
   const docxToolbar = document.getElementById('docx-toolbar-sd');
+  const docxRuler = document.getElementById('docx-ruler');
   const docxEditor = document.getElementById('docx-editor');
   if (docxToolbar) docxToolbar.innerHTML = '';
+  if (docxRuler) docxRuler.innerHTML = '';
   if (docxEditor) docxEditor.innerHTML = '';
   document.documentElement.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
 }
@@ -1051,6 +1087,7 @@ export function openDocLightbox(url, name, ext, push = true) {
     docxC.classList.add('active');
     if (loader) {
       loader.classList.add('overlay-top');
+      loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading Word viewer...';
       loader.style.display = 'flex';
     }
 
@@ -1082,18 +1119,30 @@ export function openDocLightbox(url, name, ext, push = true) {
     };
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const safeName = (name && /\.docx$/i.test(name)) ? name : `${name || 'document'}.docx`;
+    const docFilePromise = fetch(docSrc)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => new File([blob], safeName, {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      }));
 
-    loadSuperDoc().then((SuperDocCtor) => {
+    Promise.all([loadSuperDoc(), docFilePromise]).then(([SuperDocCtor, docFile]) => {
       if (sessionId !== docLightboxSessionId) return;
       applySuperDocEmbedPdfTheme(SuperDocCtor, isDark);
 
       currentSuperDoc = new SuperDocCtor({
         selector: '#docx-editor',
-        document: docSrc,
+        document: docFile,
         title: (name || 'Document').replace(/\.docx$/i, ''),
+        role: 'viewer',
         documentMode: 'viewing',
         allowSelectionInViewMode: true,
         contained: true,
+        rulers: false,
+        rulerContainer: '#docx-ruler',
         zoom: { initial: 100, mode: 'fit-width' },
         telemetry: { enabled: false },
         uiDisplayFallbackFont: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -1103,6 +1152,18 @@ export function openDocLightbox(url, name, ext, push = true) {
           toolbar: {
             container: '#docx-toolbar-sd',
             responsiveTo: 'container',
+            excludeItems: [
+              'undo', 'redo',
+              'font-family', 'font-size',
+              'bold', 'italic', 'underline', 'strikethrough',
+              'text-color', 'highlight-color', 'clear-formatting', 'copy-format',
+              'text-align', 'bullet-list', 'numbered-list',
+              'indent-decrease', 'indent-increase', 'line-height', 'linked-style',
+              'link', 'image', 'table', 'table-actions',
+              'watermark', 'page-number',
+              'comments-layout', 'document-mode',
+              'track-changes-accept-selection', 'track-changes-reject-selection',
+            ],
           },
         },
         onReady: () => {
@@ -1204,6 +1265,7 @@ export function hideDocLoader() {
   if (loader) {
     loader.style.display = 'none';
     loader.classList.remove('overlay-top');
+    loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading document...';
   }
 }
 
@@ -1233,7 +1295,11 @@ export function closeDocLightbox(fromUi = true) {
     if (pdfC) { pdfC.innerHTML = ''; pdfC.classList.remove('active'); }
     if (docxC) { docxC.style.display = 'none'; docxC.classList.remove('active'); }
     destroyCurrentSuperDoc();
-    if (loader) { loader.style.display = 'none'; loader.classList.remove('overlay-top'); }
+    if (loader) {
+      loader.style.display = 'none';
+      loader.classList.remove('overlay-top');
+      loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading document...';
+    }
     if (videoEl) {
       videoEl.pause?.();
       videoEl.src = '';
@@ -1292,4 +1358,5 @@ if (typeof window !== 'undefined') {
   window.openDocLightbox = openDocLightbox;
   window.closeDocLightbox = closeDocLightbox;
   window.hideDocLoader = hideDocLoader;
+  window.warmSuperDoc = warmSuperDoc;
 }

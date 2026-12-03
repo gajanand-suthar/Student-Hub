@@ -762,7 +762,12 @@
     <iframe id="doc-iframe" src="" frameborder="0" onload="if(window.hideDocLoader)hideDocLoader()"></iframe>
     <div id="pdf-container"></div>
     <div id="docx-container" class="docx-viewer-shell">
-      <div id="docx-toolbar"></div>
+      <div id="docx-toolbar">
+        <div id="docx-toolbar-sd"></div>
+        <button type="button" class="docx-close-btn" onclick="closeDocLightbox(true)" aria-label="Close document preview" title="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
       <div id="docx-editor"></div>
     </div>
     <div id="media-container" class="media-container">

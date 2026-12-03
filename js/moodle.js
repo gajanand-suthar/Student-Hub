@@ -857,6 +857,7 @@ function applySuperDocEmbedPdfTheme(SuperDocCtor, isDark) {
       '--sd-ui-dropdown-border': '#374151',
       '--sd-ui-dropdown-text': '#f9fafb',
       '--sd-ui-dropdown-hover-bg': '#374151',
+      '--sd-ui-dropdown-hover-text': '#f9fafb',
       '--sd-ui-dropdown-active-bg': '#4b5563',
       '--sd-ui-dropdown-selected-text': '#60a5fa',
       '--sd-ui-menu-bg': '#1f2937',
@@ -917,29 +918,11 @@ function destroyCurrentSuperDoc() {
     } catch (e) {}
     currentSuperDoc = null;
   }
-  const docxToolbar = document.getElementById('docx-toolbar');
+  const docxToolbar = document.getElementById('docx-toolbar-sd');
   const docxEditor = document.getElementById('docx-editor');
   if (docxToolbar) docxToolbar.innerHTML = '';
   if (docxEditor) docxEditor.innerHTML = '';
   document.documentElement.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
-}
-
-function triggerDocDownload(url, filename) {
-  const a = document.createElement('a');
-  a.href = url;
-  if (filename) a.download = filename;
-  a.rel = 'noopener';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
-function printActiveDocx() {
-  document.body.classList.add('docx-printing');
-  const cleanup = () => document.body.classList.remove('docx-printing');
-  window.addEventListener('afterprint', cleanup, { once: true });
-  setTimeout(cleanup, 3000);
-  window.print();
 }
 
 function ensureEmbedPdfCloseRightmost(viewer) {
@@ -1104,10 +1087,6 @@ export function openDocLightbox(url, name, ext, push = true) {
       if (sessionId !== docLightboxSessionId) return;
       applySuperDocEmbedPdfTheme(SuperDocCtor, isDark);
 
-      const closeIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
-      const downloadIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
-      const printIcon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
-
       currentSuperDoc = new SuperDocCtor({
         selector: '#docx-editor',
         document: docSrc,
@@ -1122,54 +1101,8 @@ export function openDocLightbox(url, name, ext, push = true) {
           comments: false,
           search: { replaceControls: false },
           toolbar: {
-            container: '#docx-toolbar',
+            container: '#docx-toolbar-sd',
             responsiveTo: 'container',
-            items: {
-              left: ['zoom'],
-              center: [],
-              right: ['search'],
-            },
-            customItems: [
-              {
-                type: 'button',
-                id: 'app-download',
-                region: 'left',
-                size: 'compact',
-                label: 'Download',
-                hideLabel: true,
-                tooltip: 'Download',
-                icon: downloadIcon,
-                allowWithoutEditor: true,
-                overflowPriority: 50,
-                onSelect: () => triggerDocDownload(downloadUrl, name),
-              },
-              {
-                type: 'button',
-                id: 'app-print',
-                region: 'left',
-                size: 'compact',
-                label: 'Print',
-                hideLabel: true,
-                tooltip: 'Print',
-                icon: printIcon,
-                allowWithoutEditor: true,
-                overflowPriority: 40,
-                onSelect: () => printActiveDocx(),
-              },
-              {
-                type: 'button',
-                id: 'app-close',
-                region: 'right',
-                size: 'compact',
-                label: 'Close',
-                hideLabel: true,
-                tooltip: 'Close',
-                icon: closeIcon,
-                allowWithoutEditor: true,
-                overflowPriority: 99999,
-                onSelect: () => closeDocLightbox(true),
-              },
-            ],
           },
         },
         onReady: () => {

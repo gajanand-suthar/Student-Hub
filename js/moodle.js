@@ -17,10 +17,10 @@ let userName = 'Anonymous';
 
 // ── File Extension Classification Sets & Badge Map ────────────
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif', 'heic']);
-const SUPERDOC_EXTS = new Set(['docx']);
+const DOCX_EXTS = new Set(['docx']);
 const MS_DOC_EXTS = new Set(['xls', 'xlsx', 'csv']);
 const GOOGLE_DOC_EXTS = new Set(['doc', 'ppt', 'pptx', 'odp', 'odt', 'ods', 'rtf']);
-const OFFICE_DOC_EXTS = new Set([...SUPERDOC_EXTS, ...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
+const OFFICE_DOC_EXTS = new Set([...DOCX_EXTS, ...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
 const VIDEO_EXTS = new Set(['mp4', 'webm', 'ogg', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'm4v', '3gp', 'ogv', 'ts', 'm2ts', 'vob', 'mpg', 'mpeg']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'aac', 'ogg', 'm4a', 'flac', 'wma', 'opus', 'aiff', 'alac', 'mid', 'midi']);
 
@@ -532,7 +532,6 @@ export async function openCourse(idx) {
 
     let html = '';
     let hasAny = false;
-    let hasDocx = false;
     sections.forEach((sec, si) => {
       if (!sec.modules || !sec.modules.length) return;
       // Skip simple layout labels, quizzes, and Announcements
@@ -560,7 +559,6 @@ export async function openCourse(idx) {
           mod.contents.forEach(f => {
             if (!f.fileurl) return;
             const ext = (f.filename || '').split('.').pop().toLowerCase();
-            if (SUPERDOC_EXTS.has(ext)) hasDocx = true;
             const size = f.filesize ? (f.filesize > 1048576 ? (f.filesize / 1048576).toFixed(1) + ' MB' : Math.ceil(f.filesize / 1024) + ' KB') : '';
             const isImage = IMAGE_EXTS.has(ext);
             const isPdf = ext === 'pdf';
@@ -602,7 +600,6 @@ export async function openCourse(idx) {
                 </div>`;
             } else if (isPdf || isOfficeDoc || isVideo || isAudio) {
               const onclickAction = `openDocLightbox(${escHtml(JSON.stringify(proxyUrl))},${escHtml(JSON.stringify(displayName))},${escHtml(JSON.stringify(ext))})`;
-              const warmAttr = SUPERDOC_EXTS.has(ext) ? ' onpointerenter="warmSuperDoc()"' : '';
               const isMedia = isVideo || isAudio;
               const btnIcon = isMedia
                 ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>'
@@ -615,7 +612,7 @@ export async function openCourse(idx) {
                   <span class="res-name">${escHtml(displayName)}</span>
                   ${size ? `<span class="res-size">${size}</span>` : ''}
                   <div class="res-actions">
-                    <button class="res-btn btn-view"${warmAttr} onclick="${onclickAction}">
+                    <button class="res-btn btn-view" onclick="${onclickAction}">
                       ${btnIcon}<span>${btnLabel}</span>
                     </button>
                     <a href="${escHtml(downloadProxyUrl)}" class="res-btn btn-download" download>
@@ -675,7 +672,6 @@ export async function openCourse(idx) {
       listEl.innerHTML = html;
       initStickyHeaders();
     }
-    if (hasDocx) scheduleWarmSuperDoc();
   } catch (e) {
     if (e.message === 'invalidtoken') {
       handleInvalidToken();
@@ -791,174 +787,324 @@ function loadPlyr() {
   return plyrPromise;
 }
 
-// Load SuperDoc + its DOCX engine in parallel on demand when a DOCX file is opened.
-const SUPERDOC_CDN = 'https://cdn.jsdelivr.net/npm/superdoc@2.37.0/dist-cdn';
-const DOCX_ENGINE_CDN = 'https://cdn.jsdelivr.net/npm/@superdoc/docx-engine@0.36.0/dist-cdn';
-let superDocPromise = null;
-let currentSuperDoc = null;
+// Self-hosted DOCX viewer (~173 KB total: JSZip + docx-preview) precached by sw.js.
+let docxPreviewPromise = null;
+let docxViewerCleanup = null;
 let docLightboxSessionId = 0;
 
-function ensureStylesheet(href) {
-  if (document.querySelector(`link[href="${href}"]`)) return;
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = href;
-  document.head.appendChild(link);
-}
-
-function loadSuperDoc() {
-  if (window.SuperDoc) return Promise.resolve(window.SuperDoc);
-  if (superDocPromise) return superDocPromise;
-
-  ensureStylesheet(`${SUPERDOC_CDN}/superdoc.min.css`);
-  ensureStylesheet(`${DOCX_ENGINE_CDN}/style.css`);
-
-  // Pre-import the large DOCX engine module in parallel with superdoc.min.js
-  // so browser module cache already holds it when SuperDoc mounts.
-  const enginePreload = import(`${DOCX_ENGINE_CDN}/docx-engine.es.js`).catch(() => null);
-
-  const scriptLoad = new Promise((resolve, reject) => {
+function loadScriptSequential(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[data-vendor-src="${src}"]`);
+    if (existing && existing.dataset.loaded === '1') {
+      resolve();
+      return;
+    }
     const s = document.createElement('script');
-    s.src = `${SUPERDOC_CDN}/superdoc.min.js`;
+    s.src = src;
+    s.dataset.vendorSrc = src;
     s.onload = () => {
-      if (window.SuperDoc) {
-        resolve(window.SuperDoc);
-      } else {
-        reject(new Error('SuperDoc failed to initialize'));
-      }
+      s.dataset.loaded = '1';
+      resolve();
     };
-    s.onerror = () => reject(new Error('Failed to load SuperDoc script'));
+    s.onerror = () => {
+      s.remove();
+      reject(new Error(`Failed to load ${src}`));
+    };
     document.head.appendChild(s);
   });
+}
 
-  superDocPromise = Promise.all([scriptLoad, enginePreload])
-    .then(([SuperDocCtor]) => SuperDocCtor)
+function loadDocxPreview() {
+  if (window.docx && typeof window.docx.renderAsync === 'function' && window.JSZip) {
+    return Promise.resolve(window.docx);
+  }
+  if (docxPreviewPromise) return docxPreviewPromise;
+
+  const jszipUrl = new URL('../vendor/jszip.min.js', import.meta.url).href;
+  const docxUrl = new URL('../vendor/docx-preview.min.js', import.meta.url).href;
+
+  docxPreviewPromise = (window.JSZip ? Promise.resolve() : loadScriptSequential(jszipUrl))
+    .then(() => loadScriptSequential(docxUrl))
+    .then(() => {
+      if (window.docx && typeof window.docx.renderAsync === 'function') {
+        return window.docx;
+      }
+      throw new Error('docx-preview failed to initialize');
+    })
     .catch((err) => {
-      superDocPromise = null;
+      docxPreviewPromise = null;
       throw err;
     });
-  return superDocPromise;
+  return docxPreviewPromise;
 }
 
-export function warmSuperDoc() {
-  const conn = navigator.connection;
-  if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) {
-    return;
-  }
-  loadSuperDoc().catch(() => {});
-}
-
-function scheduleWarmSuperDoc() {
-  if (window.SuperDoc || superDocPromise) return;
-  if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(() => warmSuperDoc(), { timeout: 2500 });
-  } else {
-    setTimeout(() => warmSuperDoc(), 800);
-  }
-}
-
-function applySuperDocEmbedPdfTheme(SuperDocCtor, isDark) {
-  const root = document.documentElement;
-  root.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
-  if (!SuperDocCtor || typeof SuperDocCtor.createTheme !== 'function') return;
-
-  const font = 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const themeClass = SuperDocCtor.createTheme(isDark ? {
-    name: 'epdf-dark',
-    font,
-    radius: '6px',
-    colors: {
-      action: '#60a5fa',
-      actionHover: '#3b82f6',
-      actionText: '#0f172a',
-      bg: '#1f2937',
-      hoverBg: '#374151',
-      activeBg: '#4b5563',
-      disabledBg: '#111827',
-      text: '#f9fafb',
-      textMuted: '#9ca3af',
-      textDisabled: '#6b7280',
-      border: '#4b5563',
-    },
-    vars: {
-      '--sd-layout-page-bg': '#ffffff',
-      '--sd-ui-toolbar-bg': '#1f2937',
-      '--sd-ui-toolbar-button-text': '#f9fafb',
-      '--sd-ui-toolbar-button-hover-bg': '#374151',
-      '--sd-ui-toolbar-button-active-bg': '#4b5563',
-      '--sd-ui-toolbar-height': '32px',
-      '--sd-ui-dropdown-bg': '#1f2937',
-      '--sd-ui-dropdown-border': '#374151',
-      '--sd-ui-dropdown-text': '#f9fafb',
-      '--sd-ui-dropdown-hover-bg': '#374151',
-      '--sd-ui-dropdown-hover-text': '#f9fafb',
-      '--sd-ui-dropdown-active-bg': '#4b5563',
-      '--sd-ui-dropdown-selected-text': '#60a5fa',
-      '--sd-ui-menu-bg': '#1f2937',
-      '--sd-ui-menu-border': '#374151',
-      '--sd-ui-menu-text': '#f9fafb',
-      '--sd-ui-menu-text-muted': '#9ca3af',
-      '--sd-ui-menu-item-hover-bg': '#374151',
-      '--sd-ui-menu-item-active-bg': '#4b5563',
-      '--sd-ui-menu-item-active-text': '#60a5fa',
-      '--sd-ui-surface-bg': '#1f2937',
-      '--sd-ui-surface-border': '#374151',
-      '--sd-ui-find-replace-input-bg': '#111827',
-      '--sd-ui-find-replace-input-border': '#4b5563',
-      '--sd-ui-find-replace-input-focus-border': '#60a5fa',
-      '--sd-ui-find-replace-btn-color': '#f9fafb',
-      '--sd-ui-find-replace-btn-hover-bg': '#374151',
-      '--sd-ui-find-replace-count-color': '#9ca3af',
-      '--sd-ui-find-replace-search-icon-color': '#9ca3af',
-      '--sd-ui-find-replace-toggle-active-bg': 'rgba(96, 165, 250, 0.2)',
-      '--sd-ui-find-replace-toggle-active-border': '#60a5fa',
-      '--sd-ui-find-replace-toggle-active-color': '#60a5fa',
-      '--sd-ui-tooltip-bg': '#f9fafb',
-      '--sd-ui-tooltip-text': '#111827',
-    },
-  } : {
-    name: 'epdf-light',
-    font,
-    radius: '6px',
-    colors: {
-      action: '#3b82f6',
-      actionHover: '#2563eb',
-      actionText: '#ffffff',
-      bg: '#ffffff',
-      hoverBg: '#f3f4f6',
-      activeBg: '#e5e7eb',
-      disabledBg: '#f9fafb',
-      text: '#111827',
-      textMuted: '#6b7280',
-      textDisabled: '#9ca3af',
-      border: '#d1d5db',
-    },
-    vars: {
-      '--sd-layout-page-bg': '#ffffff',
-      '--sd-ui-toolbar-bg': '#ffffff',
-      '--sd-ui-toolbar-button-text': '#111827',
-      '--sd-ui-toolbar-button-hover-bg': '#f3f4f6',
-      '--sd-ui-toolbar-button-active-bg': '#e5e7eb',
-      '--sd-ui-toolbar-height': '32px',
-    },
-  });
-  root.classList.add(themeClass);
-}
-
-function destroyCurrentSuperDoc() {
-  if (currentSuperDoc) {
+function destroyCurrentDocxViewer() {
+  if (docxViewerCleanup) {
     try {
-      currentSuperDoc.destroy();
+      docxViewerCleanup();
     } catch (e) {}
-    currentSuperDoc = null;
+    docxViewerCleanup = null;
   }
-  const docxToolbar = document.getElementById('docx-toolbar-sd');
-  const docxRuler = document.getElementById('docx-ruler');
-  const docxEditor = document.getElementById('docx-editor');
-  if (docxToolbar) docxToolbar.innerHTML = '';
-  if (docxRuler) docxRuler.innerHTML = '';
-  if (docxEditor) docxEditor.innerHTML = '';
-  document.documentElement.classList.remove('sd-theme-epdf-light', 'sd-theme-epdf-dark');
+  const editorEl = document.getElementById('docx-editor');
+  const searchBar = document.getElementById('docx-search-bar');
+  const searchInput = document.getElementById('docx-search-input');
+  const searchCount = document.getElementById('docx-search-count');
+  const searchToggle = document.getElementById('docx-search-toggle');
+  const pagerEl = document.getElementById('docx-pager');
+  const titleEl = document.getElementById('docx-tb-title');
+  if (editorEl) editorEl.innerHTML = '';
+  if (searchBar) searchBar.hidden = true;
+  if (searchInput) searchInput.value = '';
+  if (searchCount) searchCount.textContent = '';
+  if (searchToggle) searchToggle.classList.remove('active');
+  if (pagerEl) pagerEl.hidden = true;
+  if (titleEl) titleEl.textContent = '';
+}
+
+async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) {
+  const editorEl = document.getElementById('docx-editor');
+  const zoomSelect = document.getElementById('docx-zoom-select');
+  const zoomOutBtn = document.getElementById('docx-zoom-out');
+  const zoomInBtn = document.getElementById('docx-zoom-in');
+  const searchToggle = document.getElementById('docx-search-toggle');
+  const searchBar = document.getElementById('docx-search-bar');
+  const searchInput = document.getElementById('docx-search-input');
+  const searchCount = document.getElementById('docx-search-count');
+  const searchPrev = document.getElementById('docx-search-prev');
+  const searchNext = document.getElementById('docx-search-next');
+  const searchClose = document.getElementById('docx-search-close');
+  const downloadBtn = document.getElementById('docx-download-btn');
+  const printBtn = document.getElementById('docx-print-btn');
+  const pagerEl = document.getElementById('docx-pager');
+  const prevPageBtn = document.getElementById('docx-prev-page');
+  const nextPageBtn = document.getElementById('docx-next-page');
+  const pageLabel = document.getElementById('docx-page-label');
+  const titleEl = document.getElementById('docx-tb-title');
+  if (!editorEl) return;
+
+  if (titleEl) titleEl.textContent = name || 'Document';
+  editorEl.innerHTML = '';
+
+  await docxLib.renderAsync(blob, editorEl, null, {
+    className: 'docx',
+    inWrapper: true,
+    breakPages: true,
+    ignoreLastRenderedPageBreak: false,
+    experimental: true,
+    useBase64URL: true,
+  });
+
+  if (sessionId !== docLightboxSessionId) return;
+
+  const ac = new AbortController();
+  const { signal } = ac;
+  const pages = Array.from(editorEl.querySelectorAll('section.docx'));
+  const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  let zoomMode = 'fit';
+  let currentScale = 1;
+  let hits = [];
+  let activeHitIdx = -1;
+
+  const getFitScale = () => {
+    const first = pages[0];
+    if (!first) return 1;
+    const prevZoom = first.style.zoom;
+    first.style.zoom = '1';
+    const natW = first.offsetWidth || 794;
+    first.style.zoom = prevZoom;
+    const avail = Math.max(240, editorEl.clientWidth - 32);
+    return Math.min(1, Math.max(0.35, Math.round((avail / natW) * 100) / 100));
+  };
+
+  const applyZoom = (modeOrVal) => {
+    if (modeOrVal === 'fit') {
+      zoomMode = 'fit';
+      currentScale = getFitScale();
+      if (zoomSelect) zoomSelect.value = 'fit';
+    } else {
+      zoomMode = 'manual';
+      currentScale = Math.min(2.5, Math.max(0.35, Number(modeOrVal) || 1));
+      if (zoomSelect) {
+        const match = ZOOM_STEPS.find(s => Math.abs(s - currentScale) < 0.01);
+        zoomSelect.value = match ? String(match) : '1';
+      }
+    }
+    pages.forEach(p => { p.style.zoom = String(currentScale); });
+    updatePager();
+  };
+
+  const getCurrentPageIdx = () => {
+    if (!pages.length) return 0;
+    const viewMid = editorEl.getBoundingClientRect().top + editorEl.clientHeight * 0.35;
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    pages.forEach((p, idx) => {
+      const r = p.getBoundingClientRect();
+      const dist = viewMid < r.top ? r.top - viewMid : viewMid > r.bottom ? viewMid - r.bottom : 0;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = idx;
+      }
+    });
+    return bestIdx;
+  };
+
+  const updatePager = () => {
+    if (!pagerEl || !pageLabel) return;
+    if (pages.length <= 1) {
+      pagerEl.hidden = true;
+      return;
+    }
+    pagerEl.hidden = false;
+    const idx = getCurrentPageIdx();
+    pageLabel.textContent = `${idx + 1} / ${pages.length}`;
+    if (prevPageBtn) prevPageBtn.disabled = idx <= 0;
+    if (nextPageBtn) nextPageBtn.disabled = idx >= pages.length - 1;
+  };
+
+  const jumpToPage = (idx) => {
+    const clamped = Math.max(0, Math.min(pages.length - 1, idx));
+    pages[clamped]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const clearHighlights = () => {
+    editorEl.querySelectorAll('mark.docx-search-hit').forEach((mark) => {
+      const parent = mark.parentNode;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(mark.textContent), mark);
+      parent.normalize();
+    });
+    hits = [];
+    activeHitIdx = -1;
+  };
+
+  const activateHit = (idx) => {
+    if (!hits.length) {
+      if (searchCount) searchCount.textContent = searchInput?.value.trim() ? '0 / 0' : '';
+      return;
+    }
+    hits.forEach(h => h.classList.remove('active'));
+    activeHitIdx = ((idx % hits.length) + hits.length) % hits.length;
+    const el = hits[activeHitIdx];
+    el.classList.add('active');
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (searchCount) searchCount.textContent = `${activeHitIdx + 1} / ${hits.length}`;
+  };
+
+  const runSearch = (query) => {
+    clearHighlights();
+    const q = (query || '').trim();
+    if (!q) {
+      if (searchCount) searchCount.textContent = '';
+      return;
+    }
+    const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
+    const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.parentElement) return NodeFilter.FILTER_REJECT;
+        const tag = node.parentElement.tagName;
+        if (tag === 'STYLE' || tag === 'SCRIPT') return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const textNodes = [];
+    let n;
+    while ((n = walker.nextNode())) textNodes.push(n);
+
+    const qLower = q.toLowerCase();
+    for (const node of textNodes) {
+      const text = node.nodeValue;
+      const lower = text.toLowerCase();
+      let pos = lower.indexOf(qLower);
+      if (pos === -1) continue;
+
+      const frag = document.createDocumentFragment();
+      let lastIdx = 0;
+      while (pos !== -1) {
+        if (pos > lastIdx) frag.appendChild(document.createTextNode(text.slice(lastIdx, pos)));
+        const mark = document.createElement('mark');
+        mark.className = 'docx-search-hit';
+        mark.textContent = text.slice(pos, pos + q.length);
+        frag.appendChild(mark);
+        hits.push(mark);
+        lastIdx = pos + q.length;
+        pos = lower.indexOf(qLower, lastIdx);
+      }
+      if (lastIdx < text.length) frag.appendChild(document.createTextNode(text.slice(lastIdx)));
+      node.parentNode.replaceChild(frag, node);
+    }
+    activateHit(0);
+  };
+
+  const toggleSearch = (open) => {
+    if (!searchBar) return;
+    const shouldOpen = open !== undefined ? open : searchBar.hidden;
+    searchBar.hidden = !shouldOpen;
+    if (searchToggle) searchToggle.classList.toggle('active', shouldOpen);
+    if (shouldOpen) {
+      searchInput?.focus();
+      searchInput?.select();
+    } else {
+      clearHighlights();
+      if (searchInput) searchInput.value = '';
+      if (searchCount) searchCount.textContent = '';
+    }
+  };
+
+  zoomSelect?.addEventListener('change', (e) => applyZoom(e.target.value), { signal });
+  zoomOutBtn?.addEventListener('click', () => {
+    const next = [...ZOOM_STEPS].reverse().find(s => s < currentScale - 0.03) ?? Math.max(0.35, currentScale - 0.15);
+    applyZoom(next);
+  }, { signal });
+  zoomInBtn?.addEventListener('click', () => {
+    const next = ZOOM_STEPS.find(s => s > currentScale + 0.03) ?? Math.min(2.5, currentScale + 0.15);
+    applyZoom(next);
+  }, { signal });
+
+  prevPageBtn?.addEventListener('click', () => jumpToPage(getCurrentPageIdx() - 1), { signal });
+  nextPageBtn?.addEventListener('click', () => jumpToPage(getCurrentPageIdx() + 1), { signal });
+  editorEl.addEventListener('scroll', updatePager, { passive: true, signal });
+
+  searchToggle?.addEventListener('click', () => toggleSearch(), { signal });
+  searchClose?.addEventListener('click', () => toggleSearch(false), { signal });
+  searchInput?.addEventListener('input', (e) => runSearch(e.target.value), { signal });
+  searchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      activateHit(e.shiftKey ? activeHitIdx - 1 : activeHitIdx + 1);
+    }
+  }, { signal });
+  searchPrev?.addEventListener('click', () => activateHit(activeHitIdx - 1), { signal });
+  searchNext?.addEventListener('click', () => activateHit(activeHitIdx + 1), { signal });
+
+  downloadBtn?.addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    if (name) a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }, { signal });
+
+  printBtn?.addEventListener('click', () => {
+    document.body.classList.add('docx-printing');
+    const cleanup = () => document.body.classList.remove('docx-printing');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    setTimeout(cleanup, 3000);
+    window.print();
+  }, { signal });
+
+  window.addEventListener('resize', () => {
+    if (zoomMode === 'fit') applyZoom('fit');
+  }, { signal });
+
+  docxViewerCleanup = () => {
+    ac.abort();
+    clearHighlights();
+  };
+
+  applyZoom('fit');
 }
 
 function ensureEmbedPdfCloseRightmost(viewer) {
@@ -1015,7 +1161,7 @@ export function openDocLightbox(url, name, ext, push = true) {
     ext = cleanUrl.split('.').pop().toLowerCase();
   }
 
-  const isDocx = SUPERDOC_EXTS.has(ext) || /\.docx(\?|#|$)/i.test(url);
+  const isDocx = DOCX_EXTS.has(ext) || /\.docx(\?|#|$)/i.test(url);
   const isMsDoc = MS_DOC_EXTS.has(ext);
   const isGoogleDoc = GOOGLE_DOC_EXTS.has(ext);
   const isPdf = ext === 'pdf' || /\.pdf(\?|#|$)/i.test(url);
@@ -1033,7 +1179,7 @@ export function openDocLightbox(url, name, ext, push = true) {
     docxC.style.display = 'none';
     docxC.classList.remove('active');
   }
-  destroyCurrentSuperDoc();
+  destroyCurrentDocxViewer();
   if (mediaC) {
     mediaC.style.display = 'none';
     mediaC.classList.remove('active');
@@ -1087,7 +1233,7 @@ export function openDocLightbox(url, name, ext, push = true) {
     docxC.classList.add('active');
     if (loader) {
       loader.classList.add('overlay-top');
-      loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading Word viewer...';
+      loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading document...';
       loader.style.display = 'flex';
     }
 
@@ -1107,7 +1253,7 @@ export function openDocLightbox(url, name, ext, push = true) {
     const showDocxError = () => {
       hideDocLoader();
       lb.classList.remove('no-header');
-      destroyCurrentSuperDoc();
+      destroyCurrentDocxViewer();
       const editorEl = document.getElementById('docx-editor');
       if (editorEl) {
         editorEl.innerHTML = `
@@ -1118,69 +1264,23 @@ export function openDocLightbox(url, name, ext, push = true) {
       }
     };
 
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const safeName = (name && /\.docx$/i.test(name)) ? name : `${name || 'document'}.docx`;
-    const docFilePromise = fetch(docSrc)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.blob();
-      })
-      .then((blob) => new File([blob], safeName, {
-        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      }));
-
-    Promise.all([loadSuperDoc(), docFilePromise]).then(([SuperDocCtor, docFile]) => {
-      if (sessionId !== docLightboxSessionId) return;
-      applySuperDocEmbedPdfTheme(SuperDocCtor, isDark);
-
-      currentSuperDoc = new SuperDocCtor({
-        selector: '#docx-editor',
-        document: docFile,
-        title: (name || 'Document').replace(/\.docx$/i, ''),
-        role: 'viewer',
-        documentMode: 'viewing',
-        allowSelectionInViewMode: true,
-        contained: true,
-        rulers: false,
-        rulerContainer: '#docx-ruler',
-        zoom: { initial: 100, mode: 'fit-width' },
-        telemetry: { enabled: false },
-        uiDisplayFallbackFont: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-        ui: {
-          comments: false,
-          search: { replaceControls: false },
-          toolbar: {
-            container: '#docx-toolbar-sd',
-            responsiveTo: 'container',
-            excludeItems: [
-              'undo', 'redo',
-              'font-family', 'font-size',
-              'bold', 'italic', 'underline', 'strikethrough',
-              'text-color', 'highlight-color', 'clear-formatting', 'copy-format',
-              'text-align', 'bullet-list', 'numbered-list',
-              'indent-decrease', 'indent-increase', 'line-height', 'linked-style',
-              'link', 'image', 'table', 'table-actions',
-              'watermark', 'page-number',
-              'comments-layout', 'document-mode',
-              'track-changes-accept-selection', 'track-changes-reject-selection',
-            ],
-          },
-        },
-        onReady: () => {
-          if (sessionId !== docLightboxSessionId) return;
-          hideDocLoader();
-        },
-        onContentError: ({ error }) => {
-          if (sessionId !== docLightboxSessionId) return;
-          console.error('SuperDoc failed to open DOCX:', error);
-          showDocxError();
-        },
-      });
-    }).catch((err) => {
-      if (sessionId !== docLightboxSessionId) return;
-      console.error('SuperDoc load failed:', err);
-      showDocxError();
+    const docBlobPromise = fetch(docSrc).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.blob();
     });
+
+    Promise.all([loadDocxPreview(), docBlobPromise])
+      .then(async ([docxLib, blob]) => {
+        if (sessionId !== docLightboxSessionId) return;
+        await mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId });
+        if (sessionId !== docLightboxSessionId) return;
+        hideDocLoader();
+      })
+      .catch((err) => {
+        if (sessionId !== docLightboxSessionId) return;
+        console.error('DOCX preview failed:', err);
+        showDocxError();
+      });
   } else if (isMsDoc || isGoogleDoc || (!isPdf && !isVideo && !isAudio)) {
     if (loader) loader.style.display = 'flex';
     if (ifr) {
@@ -1294,7 +1394,7 @@ export function closeDocLightbox(fromUi = true) {
     if (ifr) ifr.src = '';
     if (pdfC) { pdfC.innerHTML = ''; pdfC.classList.remove('active'); }
     if (docxC) { docxC.style.display = 'none'; docxC.classList.remove('active'); }
-    destroyCurrentSuperDoc();
+    destroyCurrentDocxViewer();
     if (loader) {
       loader.style.display = 'none';
       loader.classList.remove('overlay-top');
@@ -1323,13 +1423,38 @@ export function closeDocLightbox(fromUi = true) {
   }
 }
 
-// Global escape key handler to close lightboxes
+// Global escape / find key handler for lightboxes
 if (typeof window !== 'undefined' && !window._lightboxKeydownBound) {
   window._lightboxKeydownBound = true;
   window.addEventListener('keydown', (e) => {
+    const docLb = document.getElementById('doc-lightbox');
+    const isDocOpen = Boolean(docLb && (docLb.classList.contains('show') || docLb.style.display === 'flex'));
+
+    if (isDocOpen && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      const docxC = document.getElementById('docx-container');
+      if (docxC && docxC.classList.contains('active')) {
+        e.preventDefault();
+        const searchBar = document.getElementById('docx-search-bar');
+        const searchToggle = document.getElementById('docx-search-toggle');
+        const searchInput = document.getElementById('docx-search-input');
+        if (searchBar?.hidden && searchToggle) {
+          searchToggle.click();
+        } else if (searchInput) {
+          searchInput.focus();
+          searchInput.select();
+        }
+        return;
+      }
+    }
+
     if (e.key === 'Escape') {
-      const docLb = document.getElementById('doc-lightbox');
-      if (docLb && (docLb.classList.contains('show') || docLb.style.display === 'flex')) {
+      if (isDocOpen) {
+        const docxC = document.getElementById('docx-container');
+        const searchBar = document.getElementById('docx-search-bar');
+        if (docxC && docxC.classList.contains('active') && searchBar && !searchBar.hidden) {
+          document.getElementById('docx-search-close')?.click();
+          return;
+        }
         closeDocLightbox(true);
         return;
       }
@@ -1358,5 +1483,4 @@ if (typeof window !== 'undefined') {
   window.openDocLightbox = openDocLightbox;
   window.closeDocLightbox = closeDocLightbox;
   window.hideDocLoader = hideDocLoader;
-  window.warmSuperDoc = warmSuperDoc;
 }

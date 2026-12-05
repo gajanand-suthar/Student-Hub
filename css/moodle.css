@@ -776,36 +776,40 @@
   min-height: 44px;
   display: flex;
   align-items: center;
-  padding-right: 8px;
-  gap: 4px;
+  justify-content: space-between;
+  padding: 6px 10px;
+  gap: 8px;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 [data-theme=dark] #docx-toolbar {
   background: #1f2937;
   border-bottom-color: #374151;
 }
-#docx-toolbar-sd {
+.docx-tb-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.docx-tb-doc-title {
   flex: 1;
   min-width: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #4b5563;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
 }
-#docx-toolbar-sd .superdoc-toolbar {
-  min-height: 44px;
-  padding: 6px 8px 6px 12px !important;
-  align-items: center;
-  background: transparent !important;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+[data-theme=dark] .docx-tb-doc-title {
+  color: #9ca3af;
 }
-#docx-toolbar-sd .sd-toolbar-item:has(.sd-disabled) {
-  display: none !important;
-}
-#docx-toolbar-sd .toolbar-separator:first-child,
-#docx-toolbar-sd .toolbar-separator:last-child,
-#docx-toolbar-sd .toolbar-separator + .toolbar-separator {
-  display: none !important;
-}
-.docx-close-btn {
-  flex-shrink: 0;
+.docx-tb-btn {
   width: 32px;
   height: 32px;
+  min-width: 32px;
   border: none;
   background: transparent;
   border-radius: 6px;
@@ -815,52 +819,248 @@
   color: #111827;
   cursor: pointer;
   padding: 0;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
-.docx-close-btn:hover {
+.docx-tb-btn svg {
+  fill: none;
+  stroke: currentColor;
+  display: block;
+}
+.docx-tb-btn:hover:not(:disabled) {
   background: #f3f4f6;
 }
-[data-theme=dark] .docx-close-btn {
+.docx-tb-btn:active:not(:disabled),
+.docx-tb-btn.active {
+  background: #e5e7eb;
+}
+.docx-tb-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+[data-theme=dark] .docx-tb-btn {
   color: #f9fafb;
 }
-[data-theme=dark] .docx-close-btn:hover {
+[data-theme=dark] .docx-tb-btn:hover:not(:disabled) {
   background: #374151;
 }
-#docx-ruler {
-  flex-shrink: 0;
-  overflow: hidden;
-  background: #f3f4f6;
-  border-bottom: 1px solid #d1d5db;
-  min-height: 26px;
-  z-index: 9;
+[data-theme=dark] .docx-tb-btn:active:not(:disabled),
+[data-theme=dark] .docx-tb-btn.active {
+  background: #4b5563;
 }
-#docx-ruler:empty {
+.docx-zoom-select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #111827;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+.docx-zoom-select:focus {
+  border-color: #3b82f6;
+}
+[data-theme=dark] .docx-zoom-select {
+  background: #1f2937;
+  border-color: #4b5563;
+  color: #f9fafb;
+}
+[data-theme=dark] .docx-zoom-select:focus {
+  border-color: #60a5fa;
+}
+.docx-search-bar {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.14);
+  max-width: calc(100% - 24px);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.docx-search-bar[hidden] {
   display: none;
 }
-[data-theme=dark] #docx-ruler {
-  background: #0d1117;
-  border-bottom-color: #374151;
+[data-theme=dark] .docx-search-bar {
+  background: #1f2937;
+  border-color: #374151;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+}
+.docx-search-ico {
+  color: #6b7280;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+[data-theme=dark] .docx-search-ico {
+  color: #9ca3af;
+}
+.docx-search-input {
+  width: 170px;
+  min-width: 110px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
+  color: #111827;
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+}
+.docx-search-input:focus {
+  border-color: #3b82f6;
+}
+[data-theme=dark] .docx-search-input {
+  background: #111827;
+  border-color: #4b5563;
+  color: #f9fafb;
+}
+[data-theme=dark] .docx-search-input:focus {
+  border-color: #60a5fa;
+}
+.docx-search-count {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #6b7280;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+[data-theme=dark] .docx-search-count {
+  color: #9ca3af;
+}
+.docx-search-nav {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
 }
 #docx-editor {
   flex: 1;
   min-height: 0;
   width: 100%;
   position: relative;
-  overflow: hidden;
+  overflow: auto;
   background: #f3f4f6;
-}
-#docx-editor,
-#docx-editor .superdoc,
-#docx-editor .superdoc__layers,
-#docx-editor .superdoc__sub-document {
-  overflow-anchor: none;
+  -webkit-overflow-scrolling: touch;
 }
 [data-theme=dark] #docx-editor { background: #0d1117; }
-#docx-editor .superdoc {
-  background: #f3f4f6;
+#docx-editor .docx-wrapper {
+  background: #f3f4f6 !important;
+  padding: 20px 16px 68px !important;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
-[data-theme=dark] #docx-editor .superdoc {
-  background: #0d1117;
+[data-theme=dark] #docx-editor .docx-wrapper {
+  background: #0d1117 !important;
+}
+#docx-editor .docx-wrapper > section.docx {
+  background: #ffffff !important;
+  color: #111827 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18) !important;
+  margin-bottom: 20px !important;
+  flex-shrink: 0;
+}
+#docx-editor mark.docx-search-hit {
+  background: #fef08a;
+  color: #111827;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+#docx-editor mark.docx-search-hit.active {
+  background: #f97316;
+  color: #ffffff;
+}
+.docx-pager {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  backdrop-filter: blur(8px);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.docx-pager[hidden] {
+  display: none;
+}
+[data-theme=dark] .docx-pager {
+  background: rgba(31, 41, 55, 0.94);
+  border-color: #374151;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+.docx-pager-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 999px;
+}
+.docx-page-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+[data-theme=dark] .docx-page-label {
+  color: #f9fafb;
+}
+@media (max-width: 520px) {
+  .docx-tb-doc-title { display: none; }
+}
+@media print {
+  body.docx-printing > *:not(#doc-lightbox) {
+    display: none !important;
+  }
+  body.docx-printing #doc-lightbox {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    opacity: 1 !important;
+    background: #fff !important;
+  }
+  body.docx-printing #docx-toolbar,
+  body.docx-printing #docx-search-bar,
+  body.docx-printing #docx-pager,
+  body.docx-printing #doc-loader {
+    display: none !important;
+  }
+  body.docx-printing #docx-container,
+  body.docx-printing #docx-editor,
+  body.docx-printing .doc-body {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body.docx-printing #docx-editor .docx-wrapper {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+  body.docx-printing #docx-editor .docx-wrapper > section.docx {
+    zoom: 1 !important;
+    box-shadow: none !important;
+    margin-bottom: 0 !important;
+  }
 }
 .media-container {
   position: absolute;

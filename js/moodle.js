@@ -696,7 +696,7 @@ export function initStickyHeaders() {
       const header = card.querySelector('.section-header');
       if (!header) return;
       const cardRect = card.getBoundingClientRect();
-      const isStuck = cardRect.top < listRect.top - 1 && cardRect.bottom > listRect.top;
+      const isStuck = cardRect.top < listRect.top - 0.25 && cardRect.bottom > listRect.top;
       header.classList.toggle('is-stuck', isStuck);
       card.classList.toggle('has-stuck-header', isStuck);
     });
@@ -1113,21 +1113,41 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   zoomOutBtn?.addEventListener('click', () => zoomFromCenter(currentScale / 1.2), { signal });
   zoomInBtn?.addEventListener('click', () => zoomFromCenter(currentScale * 1.2), { signal });
 
-  // Trackpad pinch-to-zoom (wheel with ctrlKey / metaKey)
+  // Trackpad pinch-to-zoom (wheel with ctrlKey / metaKey), coalesced per frame
+  let wheelRafId = 0;
+  let pendingWheelDelta = 0;
+  let pendingWheelFocalX = 0;
+  let pendingWheelFocalY = 0;
   editorEl.addEventListener('wheel', (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     const rect = editorEl.getBoundingClientRect();
-    const factor = Math.exp(-e.deltaY * 0.008);
-    applyZoom(currentScale * factor, {
-      focalX: e.clientX - rect.left,
-      focalY: e.clientY - rect.top,
-    });
+    pendingWheelDelta += e.deltaY;
+    pendingWheelFocalX = e.clientX - rect.left;
+    pendingWheelFocalY = e.clientY - rect.top;
+    if (!wheelRafId) {
+      wheelRafId = requestAnimationFrame(() => {
+        wheelRafId = 0;
+        if (sessionId !== docLightboxSessionId || !pendingWheelDelta) return;
+        const delta = pendingWheelDelta;
+        pendingWheelDelta = 0;
+        const factor = Math.exp(-delta * 0.008);
+        applyZoom(currentScale * factor, {
+          focalX: pendingWheelFocalX,
+          focalY: pendingWheelFocalY,
+        });
+      });
+    }
   }, { passive: false, signal });
 
   // Touchscreen 2-finger pinch-to-zoom with GPU transform preview
   let pinch = null;
+  let pinchRafId = 0;
   const resetPinchVisual = () => {
+    if (pinchRafId) {
+      cancelAnimationFrame(pinchRafId);
+      pinchRafId = 0;
+    }
     wrapper.style.transform = '';
     wrapper.style.transformOrigin = '';
   };
@@ -1183,10 +1203,16 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     pinch.ratio = clampedTarget / pinch.startScale;
     pinch.lastMidX = midX;
     pinch.lastMidY = midY;
-    const panX = midX - pinch.startMidX;
-    const panY = midY - pinch.startMidY;
-    wrapper.style.transformOrigin = `${pinch.startScrollLeft + pinch.startMidX}px ${pinch.startScrollTop + pinch.startMidY}px`;
-    wrapper.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${pinch.ratio})`;
+    if (!pinchRafId) {
+      pinchRafId = requestAnimationFrame(() => {
+        pinchRafId = 0;
+        if (!pinch) return;
+        const panX = pinch.lastMidX - pinch.startMidX;
+        const panY = pinch.lastMidY - pinch.startMidY;
+        wrapper.style.transformOrigin = `${pinch.startScrollLeft + pinch.startMidX}px ${pinch.startScrollTop + pinch.startMidY}px`;
+        wrapper.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${pinch.ratio})`;
+      });
+    }
   }, { passive: false, signal });
 
   editorEl.addEventListener('touchend', (e) => {
@@ -1259,6 +1285,10 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   }
 
   docxViewerCleanup = () => {
+    if (wheelRafId) {
+      cancelAnimationFrame(wheelRafId);
+      wheelRafId = 0;
+    }
     pinch = null;
     resetPinchVisual();
     resizeObserver?.disconnect();

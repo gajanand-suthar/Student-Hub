@@ -863,7 +863,6 @@ function destroyCurrentDocxViewer() {
 
 async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) {
   const editorEl = document.getElementById('docx-editor');
-  const zoomSelect = document.getElementById('docx-zoom-select');
   const zoomOutBtn = document.getElementById('docx-zoom-out');
   const zoomInBtn = document.getElementById('docx-zoom-in');
   const searchToggle = document.getElementById('docx-search-toggle');
@@ -874,7 +873,6 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   const searchNext = document.getElementById('docx-search-next');
   const searchClose = document.getElementById('docx-search-close');
   const downloadBtn = document.getElementById('docx-download-btn');
-  const printBtn = document.getElementById('docx-print-btn');
   const pagerEl = document.getElementById('docx-pager');
   const prevPageBtn = document.getElementById('docx-prev-page');
   const nextPageBtn = document.getElementById('docx-next-page');
@@ -899,7 +897,9 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   const ac = new AbortController();
   const { signal } = ac;
   const pages = Array.from(editorEl.querySelectorAll('section.docx'));
-  const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
+  const MIN_SCALE = 0.35;
+  const MAX_SCALE = 3;
   let zoomMode = 'fit';
   let currentScale = 1;
   let hits = [];
@@ -913,23 +913,32 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     const natW = first.offsetWidth || 794;
     first.style.zoom = prevZoom;
     const avail = Math.max(240, editorEl.clientWidth - 32);
-    return Math.min(1, Math.max(0.35, Math.round((avail / natW) * 100) / 100));
+    return Math.min(1, Math.max(MIN_SCALE, Math.round((avail / natW) * 100) / 100));
   };
 
-  const applyZoom = (modeOrVal) => {
+  const applyZoom = (modeOrVal, anchor = null) => {
+    const prevScale = currentScale;
     if (modeOrVal === 'fit') {
       zoomMode = 'fit';
       currentScale = getFitScale();
-      if (zoomSelect) zoomSelect.value = 'fit';
     } else {
       zoomMode = 'manual';
-      currentScale = Math.min(2.5, Math.max(0.35, Number(modeOrVal) || 1));
-      if (zoomSelect) {
-        const match = ZOOM_STEPS.find(s => Math.abs(s - currentScale) < 0.01);
-        zoomSelect.value = match ? String(match) : '1';
-      }
+      const num = Number(modeOrVal);
+      currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isFinite(num) ? num : 1));
     }
     pages.forEach(p => { p.style.zoom = String(currentScale); });
+
+    if (anchor && prevScale > 0) {
+      const baseScale = anchor.baseScale ?? prevScale;
+      const ratio = currentScale / baseScale;
+      const baseLeft = anchor.baseScrollLeft ?? editorEl.scrollLeft;
+      const baseTop = anchor.baseScrollTop ?? editorEl.scrollTop;
+      editorEl.scrollLeft = Math.max(0, (baseLeft + anchor.focalX) * ratio - anchor.focalX);
+      editorEl.scrollTop = Math.max(0, (baseTop + anchor.focalY) * ratio - anchor.focalY);
+    }
+
+    if (zoomOutBtn) zoomOutBtn.disabled = currentScale <= MIN_SCALE + 0.01;
+    if (zoomInBtn) zoomInBtn.disabled = currentScale >= MAX_SCALE - 0.01;
     updatePager();
   };
 
@@ -998,7 +1007,6 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
       if (searchCount) searchCount.textContent = '';
       return;
     }
-    const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
     const walker = document.createTreeWalker(wrapper, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         if (!node.nodeValue || !node.parentElement) return NodeFilter.FILTER_REJECT;
@@ -1051,15 +1059,102 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     }
   };
 
-  zoomSelect?.addEventListener('change', (e) => applyZoom(e.target.value), { signal });
-  zoomOutBtn?.addEventListener('click', () => {
-    const next = [...ZOOM_STEPS].reverse().find(s => s < currentScale - 0.03) ?? Math.max(0.35, currentScale - 0.15);
-    applyZoom(next);
-  }, { signal });
-  zoomInBtn?.addEventListener('click', () => {
-    const next = ZOOM_STEPS.find(s => s > currentScale + 0.03) ?? Math.min(2.5, currentScale + 0.15);
-    applyZoom(next);
-  }, { signal });
+  const zoomFromCenter = (nextScale) => {
+    applyZoom(nextScale, {
+      focalX: editorEl.clientWidth / 2,
+      focalY: editorEl.clientHeight / 2,
+    });
+  };
+
+  zoomOutBtn?.addEventListener('click', () => zoomFromCenter(currentScale / 1.2), { signal });
+  zoomInBtn?.addEventListener('click', () => zoomFromCenter(currentScale * 1.2), { signal });
+
+  // Trackpad pinch-to-zoom (wheel with ctrlKey / metaKey)
+  editorEl.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const rect = editorEl.getBoundingClientRect();
+    const factor = Math.exp(-e.deltaY * 0.008);
+    applyZoom(currentScale * factor, {
+      focalX: e.clientX - rect.left,
+      focalY: e.clientY - rect.top,
+    });
+  }, { passive: false, signal });
+
+  // Touchscreen 2-finger pinch-to-zoom with GPU transform preview
+  let pinch = null;
+  const resetPinchVisual = () => {
+    wrapper.style.transform = '';
+    wrapper.style.transformOrigin = '';
+  };
+  const commitPinch = () => {
+    if (!pinch) return;
+    const activePinch = pinch;
+    pinch = null;
+    resetPinchVisual();
+    if (Math.abs(activePinch.ratio - 1) > 0.01) {
+      applyZoom(activePinch.startScale * activePinch.ratio, {
+        focalX: activePinch.lastMidX,
+        focalY: activePinch.lastMidY,
+        baseScrollLeft: activePinch.startScrollLeft,
+        baseScrollTop: activePinch.startScrollTop,
+        baseScale: activePinch.startScale,
+      });
+    }
+  };
+
+  editorEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) {
+      if (pinch) commitPinch();
+      return;
+    }
+    const [t1, t2] = e.touches;
+    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    if (dist < 8) return;
+    const rect = editorEl.getBoundingClientRect();
+    const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+    const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+    pinch = {
+      startDist: dist,
+      startScale: currentScale,
+      startMidX: midX,
+      startMidY: midY,
+      lastMidX: midX,
+      lastMidY: midY,
+      startScrollLeft: editorEl.scrollLeft,
+      startScrollTop: editorEl.scrollTop,
+      ratio: 1,
+    };
+  }, { passive: true, signal });
+
+  editorEl.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const [t1, t2] = e.touches;
+    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    const rect = editorEl.getBoundingClientRect();
+    const midX = (t1.clientX + t2.clientX) / 2 - rect.left;
+    const midY = (t1.clientY + t2.clientY) / 2 - rect.top;
+    const clampedTarget = Math.min(MAX_SCALE, Math.max(MIN_SCALE, pinch.startScale * (dist / pinch.startDist)));
+    pinch.ratio = clampedTarget / pinch.startScale;
+    pinch.lastMidX = midX;
+    pinch.lastMidY = midY;
+    const panX = midX - pinch.startMidX;
+    const panY = midY - pinch.startMidY;
+    wrapper.style.transformOrigin = `${pinch.startScrollLeft + pinch.startMidX}px ${pinch.startScrollTop + pinch.startMidY}px`;
+    wrapper.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${pinch.ratio})`;
+  }, { passive: false, signal });
+
+  editorEl.addEventListener('touchend', (e) => {
+    if (pinch && e.touches.length < 2) commitPinch();
+  }, { passive: true, signal });
+
+  editorEl.addEventListener('touchcancel', () => {
+    if (pinch) {
+      pinch = null;
+      resetPinchVisual();
+    }
+  }, { passive: true, signal });
 
   prevPageBtn?.addEventListener('click', () => jumpToPage(getCurrentPageIdx() - 1), { signal });
   nextPageBtn?.addEventListener('click', () => jumpToPage(getCurrentPageIdx() + 1), { signal });
@@ -1087,19 +1182,13 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     a.remove();
   }, { signal });
 
-  printBtn?.addEventListener('click', () => {
-    document.body.classList.add('docx-printing');
-    const cleanup = () => document.body.classList.remove('docx-printing');
-    window.addEventListener('afterprint', cleanup, { once: true });
-    setTimeout(cleanup, 3000);
-    window.print();
-  }, { signal });
-
   window.addEventListener('resize', () => {
     if (zoomMode === 'fit') applyZoom('fit');
   }, { signal });
 
   docxViewerCleanup = () => {
+    pinch = null;
+    resetPinchVisual();
     ac.abort();
     clearHighlights();
   };

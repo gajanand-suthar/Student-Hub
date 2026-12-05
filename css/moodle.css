@@ -771,13 +771,14 @@
 #docx-toolbar {
   flex-shrink: 0;
   z-index: 10;
+  box-sizing: border-box;
   background: #ffffff;
   border-bottom: 1px solid #d1d5db;
-  min-height: 44px;
+  min-height: 49px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  padding: 8px 16px;
   gap: 8px;
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -788,7 +789,7 @@
 .docx-tb-group {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   flex-shrink: 0;
 }
 .docx-tb-doc-title {
@@ -847,33 +848,9 @@
 [data-theme=dark] .docx-tb-btn.active {
   background: #4b5563;
 }
-.docx-zoom-select {
-  height: 30px;
-  padding: 0 6px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #111827;
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  cursor: pointer;
-  outline: none;
-}
-.docx-zoom-select:focus {
-  border-color: #3b82f6;
-}
-[data-theme=dark] .docx-zoom-select {
-  background: #1f2937;
-  border-color: #4b5563;
-  color: #f9fafb;
-}
-[data-theme=dark] .docx-zoom-select:focus {
-  border-color: #60a5fa;
-}
 .docx-search-bar {
   position: absolute;
-  top: 52px;
+  top: 56px;
   right: 12px;
   z-index: 20;
   display: flex;
@@ -951,16 +928,20 @@
   overflow: auto;
   background: #f3f4f6;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
 }
 [data-theme=dark] #docx-editor { background: #0d1117; }
 #docx-editor .docx-wrapper {
   background: #f3f4f6 !important;
   padding: 20px 16px 68px !important;
   min-height: 100%;
+  min-width: 100%;
+  width: max-content;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
+  transform-origin: 0 0;
 }
 [data-theme=dark] #docx-editor .docx-wrapper {
   background: #0d1117 !important;
@@ -1024,43 +1005,22 @@
 [data-theme=dark] .docx-page-label {
   color: #f9fafb;
 }
+@media (pointer: coarse) {
+  #docx-toolbar {
+    min-height: 61px;
+  }
+  #docx-toolbar .docx-tb-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .docx-search-bar {
+    top: 68px;
+  }
+}
 @media (max-width: 520px) {
   .docx-tb-doc-title { display: none; }
-}
-@media print {
-  body.docx-printing > *:not(#doc-lightbox) {
-    display: none !important;
-  }
-  body.docx-printing #doc-lightbox {
-    position: static !important;
-    inset: auto !important;
-    display: block !important;
-    opacity: 1 !important;
-    background: #fff !important;
-  }
-  body.docx-printing #docx-toolbar,
-  body.docx-printing #docx-search-bar,
-  body.docx-printing #docx-pager,
-  body.docx-printing #doc-loader {
-    display: none !important;
-  }
-  body.docx-printing #docx-container,
-  body.docx-printing #docx-editor,
-  body.docx-printing .doc-body {
-    position: static !important;
-    height: auto !important;
-    overflow: visible !important;
-    background: #fff !important;
-  }
-  body.docx-printing #docx-editor .docx-wrapper {
-    background: #fff !important;
-    padding: 0 !important;
-  }
-  body.docx-printing #docx-editor .docx-wrapper > section.docx {
-    zoom: 1 !important;
-    box-shadow: none !important;
-    margin-bottom: 0 !important;
-  }
 }
 .media-container {
   position: absolute;

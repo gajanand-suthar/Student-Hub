@@ -852,7 +852,11 @@ function destroyCurrentDocxViewer() {
   const searchToggle = document.getElementById('docx-search-toggle');
   const pagerEl = document.getElementById('docx-pager');
   const titleEl = document.getElementById('docx-tb-title');
-  if (editorEl) editorEl.innerHTML = '';
+  if (editorEl) {
+    editorEl.innerHTML = '';
+    editorEl.scrollTop = 0;
+    editorEl.scrollLeft = 0;
+  }
   if (searchBar) searchBar.hidden = true;
   if (searchInput) searchInput.value = '';
   if (searchCount) searchCount.textContent = '';
@@ -882,6 +886,8 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
 
   if (titleEl) titleEl.textContent = name || 'Document';
   editorEl.innerHTML = '';
+  editorEl.scrollTop = 0;
+  editorEl.scrollLeft = 0;
 
   await docxLib.renderAsync(blob, editorEl, null, {
     className: 'docx',
@@ -898,22 +904,55 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   const { signal } = ac;
   const pages = Array.from(editorEl.querySelectorAll('section.docx'));
   const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
-  const MIN_SCALE = 0.35;
+  const MIN_SCALE = 0.2;
   const MAX_SCALE = 3;
   let zoomMode = 'fit';
   let currentScale = 1;
   let hits = [];
   let activeHitIdx = -1;
 
+  const pageEntries = pages.map((page) => {
+    const slot = document.createElement('div');
+    slot.className = 'docx-page-slot';
+    page.parentNode?.insertBefore(slot, page);
+    slot.appendChild(page);
+    return {
+      page,
+      slot,
+      natW: Math.max(page.offsetWidth, page.scrollWidth) || 794,
+      natH: Math.max(page.offsetHeight, page.scrollHeight) || 1123,
+    };
+  });
+
+  if (pageEntries.length > 1) {
+    wrapper.classList.add('has-pager');
+  }
+
+  const syncNaturalSizes = () => {
+    let changed = false;
+    for (const entry of pageEntries) {
+      const w = Math.max(entry.page.offsetWidth, entry.page.scrollWidth);
+      const h = Math.max(entry.page.offsetHeight, entry.page.scrollHeight);
+      if (w > 0 && Math.abs(w - entry.natW) >= 1) {
+        entry.natW = w;
+        changed = true;
+      }
+      if (h > 0 && Math.abs(h - entry.natH) >= 1) {
+        entry.natH = h;
+        changed = true;
+      }
+    }
+    return changed;
+  };
+
   const getFitScale = () => {
-    const first = pages[0];
-    if (!first) return 1;
-    const prevZoom = first.style.zoom;
-    first.style.zoom = '1';
-    const natW = first.offsetWidth || 794;
-    first.style.zoom = prevZoom;
-    const avail = Math.max(240, editorEl.clientWidth - 32);
-    return Math.min(1, Math.max(MIN_SCALE, Math.round((avail / natW) * 100) / 100));
+    if (!pageEntries.length) return 1;
+    const cs = getComputedStyle(wrapper);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const viewportW = editorEl.clientWidth || window.innerWidth || 360;
+    const avail = Math.max(200, viewportW - padX);
+    const maxW = pageEntries.reduce((m, entry) => Math.max(m, entry.natW), 794);
+    return Math.min(1, Math.max(MIN_SCALE, Math.floor((avail / maxW) * 1000) / 1000));
   };
 
   const applyZoom = (modeOrVal, anchor = null) => {
@@ -926,7 +965,12 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
       const num = Number(modeOrVal);
       currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isFinite(num) ? num : 1));
     }
-    pages.forEach(p => { p.style.zoom = String(currentScale); });
+
+    for (const entry of pageEntries) {
+      entry.slot.style.width = `${Math.round(entry.natW * currentScale)}px`;
+      entry.slot.style.height = `${Math.round(entry.natH * currentScale)}px`;
+      entry.page.style.transform = `scale(${currentScale})`;
+    }
 
     if (anchor && prevScale > 0) {
       const baseScale = anchor.baseScale ?? prevScale;
@@ -943,12 +987,12 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   };
 
   const getCurrentPageIdx = () => {
-    if (!pages.length) return 0;
+    if (!pageEntries.length) return 0;
     const viewMid = editorEl.getBoundingClientRect().top + editorEl.clientHeight * 0.35;
     let bestIdx = 0;
     let bestDist = Infinity;
-    pages.forEach((p, idx) => {
-      const r = p.getBoundingClientRect();
+    pageEntries.forEach((entry, idx) => {
+      const r = entry.slot.getBoundingClientRect();
       const dist = viewMid < r.top ? r.top - viewMid : viewMid > r.bottom ? viewMid - r.bottom : 0;
       if (dist < bestDist) {
         bestDist = dist;
@@ -960,20 +1004,20 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
 
   const updatePager = () => {
     if (!pagerEl || !pageLabel) return;
-    if (pages.length <= 1) {
+    if (pageEntries.length <= 1) {
       pagerEl.hidden = true;
       return;
     }
     pagerEl.hidden = false;
     const idx = getCurrentPageIdx();
-    pageLabel.textContent = `${idx + 1} / ${pages.length}`;
+    pageLabel.textContent = `${idx + 1} / ${pageEntries.length}`;
     if (prevPageBtn) prevPageBtn.disabled = idx <= 0;
-    if (nextPageBtn) nextPageBtn.disabled = idx >= pages.length - 1;
+    if (nextPageBtn) nextPageBtn.disabled = idx >= pageEntries.length - 1;
   };
 
   const jumpToPage = (idx) => {
-    const clamped = Math.max(0, Math.min(pages.length - 1, idx));
-    pages[clamped]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const clamped = Math.max(0, Math.min(pageEntries.length - 1, idx));
+    pageEntries[clamped]?.slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const clearHighlights = () => {
@@ -1182,18 +1226,60 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     a.remove();
   }, { signal });
 
-  window.addEventListener('resize', () => {
-    if (zoomMode === 'fit') applyZoom('fit');
-  }, { signal });
+  let resizeObserver = null;
+  if (typeof ResizeObserver === 'function') {
+    let lastEditorWidth = editorEl.clientWidth;
+    resizeObserver = new ResizeObserver((entries) => {
+      if (sessionId !== docLightboxSessionId) return;
+      let needsRefit = false;
+      let needsSizeResync = false;
+      for (const entry of entries) {
+        if (entry.target === editorEl) {
+          const w = editorEl.clientWidth;
+          if (w > 0 && Math.abs(w - lastEditorWidth) >= 1) {
+            lastEditorWidth = w;
+            needsRefit = true;
+          }
+        } else {
+          needsSizeResync = true;
+        }
+      }
+      if (needsSizeResync && syncNaturalSizes()) {
+        applyZoom(zoomMode === 'fit' ? 'fit' : currentScale);
+      } else if (needsRefit && zoomMode === 'fit') {
+        applyZoom('fit');
+      }
+    });
+    resizeObserver.observe(editorEl);
+    pageEntries.forEach((entry) => resizeObserver.observe(entry.page));
+  } else {
+    window.addEventListener('resize', () => {
+      if (zoomMode === 'fit') applyZoom('fit');
+    }, { signal });
+  }
 
   docxViewerCleanup = () => {
     pinch = null;
     resetPinchVisual();
+    resizeObserver?.disconnect();
+    resizeObserver = null;
     ac.abort();
     clearHighlights();
   };
 
   applyZoom('fit');
+  editorEl.scrollTop = 0;
+  editorEl.scrollLeft = 0;
+
+  requestAnimationFrame(() => {
+    if (sessionId !== docLightboxSessionId) return;
+    syncNaturalSizes();
+    if (zoomMode === 'fit') {
+      applyZoom('fit');
+      editorEl.scrollTop = 0;
+      editorEl.scrollLeft = 0;
+    }
+  });
 }
 
 function ensureEmbedPdfCloseRightmost(viewer) {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'student-hub-spa-';
-const CACHE_NAME = CACHE_PREFIX + 'v33';
+const CACHE_NAME = CACHE_PREFIX + 'v35';
 const PRECACHE = [
   './',
   './index.html',
@@ -23,7 +23,8 @@ const PRECACHE = [
   './js/moodle.js',
   './js/results.js',
   './vendor/jszip.min.js',
-  './vendor/docx-preview.min.js'
+  './vendor/docx-preview.min.js',
+  './vendor/pptxjs.umd.js'
 ];
 
 // Known SPA routes — all resolve to index.html

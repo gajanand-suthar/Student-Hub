@@ -334,40 +334,50 @@
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--surface);
+  background: transparent;
   padding: 14px 20px;
   min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border: 1.5px solid transparent;
+  box-sizing: border-box;
+}
+.section-header::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  background: var(--surface);
   border-top-left-radius: 18px;
   border-top-right-radius: 18px;
   border: 1.5px solid transparent;
   border-bottom-color: var(--border);
   box-sizing: border-box;
   box-shadow: 0 4px 6px -4px rgba(0,0,0,0.05);
+  z-index: -1;
+  pointer-events: none;
   transition: border-radius 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
               box-shadow 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
               background 0.15s ease,
               border-color 0.15s ease;
 }
-.section-header.is-stuck {
-  border-radius: 18px;
-  border-color: var(--border);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-}
 .section-header.is-stuck::before {
   content: '';
   position: absolute;
-  top: -2px;
+  top: -3px;
   left: -3px;
   right: -3px;
   height: 22px;
   background: var(--bg);
-  z-index: -1;
+  z-index: -2;
   pointer-events: none;
 }
-[data-theme=dark] .section-header.is-stuck {
+.section-header.is-stuck::after {
+  border-radius: 18px;
+  border-color: var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+[data-theme=dark] .section-header.is-stuck::after {
   background: #1e293b;
   border-color: #334155;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
@@ -971,7 +981,8 @@
   touch-action: pan-x pan-y;
 }
 [data-theme=dark] #docx-editor { background: #0d1117; }
-#docx-editor .docx-wrapper {
+#docx-editor .docx-wrapper,
+#docx-editor .pptxjs-viewer {
   background: #f3f4f6 !important;
   padding: 16px 16px 20px !important;
   min-height: 100%;
@@ -985,20 +996,27 @@
   gap: 16px;
   transform-origin: 0 0;
 }
-#docx-editor .docx-wrapper.has-pager {
+#docx-editor .docx-wrapper.has-pager,
+#docx-editor .pptxjs-viewer.has-pager {
   padding-bottom: 64px !important;
 }
-[data-theme=dark] #docx-editor .docx-wrapper {
+[data-theme=dark] #docx-editor .docx-wrapper,
+[data-theme=dark] #docx-editor .pptxjs-viewer {
   background: #0d1117 !important;
 }
-#docx-editor .docx-page-slot {
+#docx-editor .pptxjs-slides {
+  gap: 16px !important;
+}
+#docx-editor .docx-page-slot,
+#docx-editor .pptxjs-slide-wrap {
   position: relative;
   flex-shrink: 0;
   overflow: hidden;
   background: #ffffff;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
-#docx-editor .docx-page-slot > section.docx {
+#docx-editor .docx-page-slot > section.docx,
+#docx-editor .pptxjs-slide-wrap > .slide {
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
@@ -1014,11 +1032,16 @@
   text-size-adjust: 100%;
 }
 @media (max-width: 640px) {
-  #docx-editor .docx-wrapper {
+  #docx-editor .docx-wrapper,
+  #docx-editor .pptxjs-viewer {
     padding: 8px 8px 12px !important;
     gap: 10px;
   }
-  #docx-editor .docx-wrapper.has-pager {
+  #docx-editor .pptxjs-slides {
+    gap: 10px !important;
+  }
+  #docx-editor .docx-wrapper.has-pager,
+  #docx-editor .pptxjs-viewer.has-pager {
     padding-bottom: 60px !important;
   }
 }

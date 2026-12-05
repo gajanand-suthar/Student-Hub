@@ -18,9 +18,10 @@ let userName = 'Anonymous';
 // ── File Extension Classification Sets & Badge Map ────────────
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif', 'heic']);
 const DOCX_EXTS = new Set(['docx']);
+const PPTX_EXTS = new Set(['pptx']);
 const MS_DOC_EXTS = new Set(['xls', 'xlsx', 'csv']);
-const GOOGLE_DOC_EXTS = new Set(['doc', 'ppt', 'pptx', 'odp', 'odt', 'ods', 'rtf']);
-const OFFICE_DOC_EXTS = new Set([...DOCX_EXTS, ...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
+const GOOGLE_DOC_EXTS = new Set(['doc', 'ppt', 'odp', 'odt', 'ods', 'rtf']);
+const OFFICE_DOC_EXTS = new Set([...DOCX_EXTS, ...PPTX_EXTS, ...MS_DOC_EXTS, ...GOOGLE_DOC_EXTS, 'txt']);
 const VIDEO_EXTS = new Set(['mp4', 'webm', 'ogg', 'mkv', 'avi', 'mov', 'wmv', 'flv', 'm4v', '3gp', 'ogv', 'ts', 'm2ts', 'vob', 'mpg', 'mpeg']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'aac', 'ogg', 'm4a', 'flac', 'wma', 'opus', 'aiff', 'alac', 'mid', 'midi']);
 
@@ -787,8 +788,9 @@ function loadPlyr() {
   return plyrPromise;
 }
 
-// Self-hosted DOCX viewer (~173 KB total: JSZip + docx-preview) precached by sw.js.
+// Self-hosted DOCX (~173 KB: JSZip + docx-preview) and PPTX (~358 KB: PPTXjs v2) viewers precached by sw.js.
 let docxPreviewPromise = null;
+let pptxJsPromise = null;
 let docxViewerCleanup = null;
 let docLightboxSessionId = 0;
 
@@ -838,6 +840,27 @@ function loadDocxPreview() {
   return docxPreviewPromise;
 }
 
+function loadPptxJs() {
+  if (window.PPTXjs && typeof window.PPTXjs.PptxViewer === 'function') {
+    return Promise.resolve(window.PPTXjs);
+  }
+  if (pptxJsPromise) return pptxJsPromise;
+
+  const pptxUrl = new URL('../vendor/pptxjs.umd.js', import.meta.url).href;
+  pptxJsPromise = loadScriptSequential(pptxUrl)
+    .then(() => {
+      if (window.PPTXjs && typeof window.PPTXjs.PptxViewer === 'function') {
+        return window.PPTXjs;
+      }
+      throw new Error('PPTXjs failed to initialize');
+    })
+    .catch((err) => {
+      pptxJsPromise = null;
+      throw err;
+    });
+  return pptxJsPromise;
+}
+
 function destroyCurrentDocxViewer() {
   if (docxViewerCleanup) {
     try {
@@ -865,8 +888,18 @@ function destroyCurrentDocxViewer() {
   if (titleEl) titleEl.textContent = '';
 }
 
-async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) {
-  const editorEl = document.getElementById('docx-editor');
+function mountPagedViewer({
+  editorEl,
+  wrapper,
+  pageEntries,
+  defaultWidth = 794,
+  syncSizesFn = () => false,
+  applyScaleFn,
+  name,
+  downloadUrl,
+  sessionId,
+  extraCleanup = null,
+}) {
   const zoomOutBtn = document.getElementById('docx-zoom-out');
   const zoomInBtn = document.getElementById('docx-zoom-in');
   const searchToggle = document.getElementById('docx-search-toggle');
@@ -881,29 +914,9 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   const prevPageBtn = document.getElementById('docx-prev-page');
   const nextPageBtn = document.getElementById('docx-next-page');
   const pageLabel = document.getElementById('docx-page-label');
-  const titleEl = document.getElementById('docx-tb-title');
-  if (!editorEl) return;
-
-  if (titleEl) titleEl.textContent = name || 'Document';
-  editorEl.innerHTML = '';
-  editorEl.scrollTop = 0;
-  editorEl.scrollLeft = 0;
-
-  await docxLib.renderAsync(blob, editorEl, null, {
-    className: 'docx',
-    inWrapper: true,
-    breakPages: true,
-    ignoreLastRenderedPageBreak: false,
-    experimental: true,
-    useBase64URL: true,
-  });
-
-  if (sessionId !== docLightboxSessionId) return;
 
   const ac = new AbortController();
   const { signal } = ac;
-  const pages = Array.from(editorEl.querySelectorAll('section.docx'));
-  const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
   const MIN_SCALE = 0.2;
   const MAX_SCALE = 3;
   let zoomMode = 'fit';
@@ -911,39 +924,9 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
   let hits = [];
   let activeHitIdx = -1;
 
-  const pageEntries = pages.map((page) => {
-    const slot = document.createElement('div');
-    slot.className = 'docx-page-slot';
-    page.parentNode?.insertBefore(slot, page);
-    slot.appendChild(page);
-    return {
-      page,
-      slot,
-      natW: Math.max(page.offsetWidth, page.scrollWidth) || 794,
-      natH: Math.max(page.offsetHeight, page.scrollHeight) || 1123,
-    };
-  });
-
   if (pageEntries.length > 1) {
     wrapper.classList.add('has-pager');
   }
-
-  const syncNaturalSizes = () => {
-    let changed = false;
-    for (const entry of pageEntries) {
-      const w = Math.max(entry.page.offsetWidth, entry.page.scrollWidth);
-      const h = Math.max(entry.page.offsetHeight, entry.page.scrollHeight);
-      if (w > 0 && Math.abs(w - entry.natW) >= 1) {
-        entry.natW = w;
-        changed = true;
-      }
-      if (h > 0 && Math.abs(h - entry.natH) >= 1) {
-        entry.natH = h;
-        changed = true;
-      }
-    }
-    return changed;
-  };
 
   const getFitScale = () => {
     if (!pageEntries.length) return 1;
@@ -951,39 +934,8 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const viewportW = editorEl.clientWidth || window.innerWidth || 360;
     const avail = Math.max(200, viewportW - padX);
-    const maxW = pageEntries.reduce((m, entry) => Math.max(m, entry.natW), 794);
+    const maxW = pageEntries.reduce((m, entry) => Math.max(m, entry.natW), defaultWidth);
     return Math.min(1, Math.max(MIN_SCALE, Math.floor((avail / maxW) * 1000) / 1000));
-  };
-
-  const applyZoom = (modeOrVal, anchor = null) => {
-    const prevScale = currentScale;
-    if (modeOrVal === 'fit') {
-      zoomMode = 'fit';
-      currentScale = getFitScale();
-    } else {
-      zoomMode = 'manual';
-      const num = Number(modeOrVal);
-      currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isFinite(num) ? num : 1));
-    }
-
-    for (const entry of pageEntries) {
-      entry.slot.style.width = `${Math.round(entry.natW * currentScale)}px`;
-      entry.slot.style.height = `${Math.round(entry.natH * currentScale)}px`;
-      entry.page.style.transform = `scale(${currentScale})`;
-    }
-
-    if (anchor && prevScale > 0) {
-      const baseScale = anchor.baseScale ?? prevScale;
-      const ratio = currentScale / baseScale;
-      const baseLeft = anchor.baseScrollLeft ?? editorEl.scrollLeft;
-      const baseTop = anchor.baseScrollTop ?? editorEl.scrollTop;
-      editorEl.scrollLeft = Math.max(0, (baseLeft + anchor.focalX) * ratio - anchor.focalX);
-      editorEl.scrollTop = Math.max(0, (baseTop + anchor.focalY) * ratio - anchor.focalY);
-    }
-
-    if (zoomOutBtn) zoomOutBtn.disabled = currentScale <= MIN_SCALE + 0.01;
-    if (zoomInBtn) zoomInBtn.disabled = currentScale >= MAX_SCALE - 0.01;
-    updatePager();
   };
 
   const getCurrentPageIdx = () => {
@@ -1013,6 +965,35 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     pageLabel.textContent = `${idx + 1} / ${pageEntries.length}`;
     if (prevPageBtn) prevPageBtn.disabled = idx <= 0;
     if (nextPageBtn) nextPageBtn.disabled = idx >= pageEntries.length - 1;
+  };
+
+  const applyZoom = (modeOrVal, anchor = null) => {
+    const prevScale = currentScale;
+    if (modeOrVal === 'fit') {
+      zoomMode = 'fit';
+      currentScale = getFitScale();
+    } else {
+      zoomMode = 'manual';
+      const num = Number(modeOrVal);
+      currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Number.isFinite(num) ? num : 1));
+    }
+
+    for (const entry of pageEntries) {
+      applyScaleFn(entry, currentScale);
+    }
+
+    if (anchor && prevScale > 0) {
+      const baseScale = anchor.baseScale ?? prevScale;
+      const ratio = currentScale / baseScale;
+      const baseLeft = anchor.baseScrollLeft ?? editorEl.scrollLeft;
+      const baseTop = anchor.baseScrollTop ?? editorEl.scrollTop;
+      editorEl.scrollLeft = Math.max(0, (baseLeft + anchor.focalX) * ratio - anchor.focalX);
+      editorEl.scrollTop = Math.max(0, (baseTop + anchor.focalY) * ratio - anchor.focalY);
+    }
+
+    if (zoomOutBtn) zoomOutBtn.disabled = currentScale <= MIN_SCALE + 0.01;
+    if (zoomInBtn) zoomInBtn.disabled = currentScale >= MAX_SCALE - 0.01;
+    updatePager();
   };
 
   const jumpToPage = (idx) => {
@@ -1056,6 +1037,7 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
         if (!node.nodeValue || !node.parentElement) return NodeFilter.FILTER_REJECT;
         const tag = node.parentElement.tagName;
         if (tag === 'STYLE' || tag === 'SCRIPT') return NodeFilter.FILTER_REJECT;
+        if (node.parentElement.closest('.pptxjs-toolbar, .pptxjs-progress')) return NodeFilter.FILTER_REJECT;
         return NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -1270,7 +1252,7 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
           needsSizeResync = true;
         }
       }
-      if (needsSizeResync && syncNaturalSizes()) {
+      if (needsSizeResync && syncSizesFn()) {
         applyZoom(zoomMode === 'fit' ? 'fit' : currentScale);
       } else if (needsRefit && zoomMode === 'fit') {
         applyZoom('fit');
@@ -1295,6 +1277,11 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
     resizeObserver = null;
     ac.abort();
     clearHighlights();
+    if (extraCleanup) {
+      try {
+        extraCleanup();
+      } catch (e) {}
+    }
   };
 
   applyZoom('fit');
@@ -1303,12 +1290,142 @@ async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) 
 
   requestAnimationFrame(() => {
     if (sessionId !== docLightboxSessionId) return;
-    syncNaturalSizes();
+    syncSizesFn();
     if (zoomMode === 'fit') {
       applyZoom('fit');
       editorEl.scrollTop = 0;
       editorEl.scrollLeft = 0;
     }
+  });
+}
+
+async function mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId }) {
+  const editorEl = document.getElementById('docx-editor');
+  const titleEl = document.getElementById('docx-tb-title');
+  if (!editorEl) return;
+
+  if (titleEl) titleEl.textContent = name || 'Document';
+  editorEl.innerHTML = '';
+  editorEl.scrollTop = 0;
+  editorEl.scrollLeft = 0;
+
+  await docxLib.renderAsync(blob, editorEl, null, {
+    className: 'docx',
+    inWrapper: true,
+    breakPages: true,
+    ignoreLastRenderedPageBreak: false,
+    experimental: true,
+    useBase64URL: true,
+  });
+
+  if (sessionId !== docLightboxSessionId) return;
+
+  const wrapper = editorEl.querySelector('.docx-wrapper') || editorEl;
+  const pages = Array.from(editorEl.querySelectorAll('section.docx'));
+  const pageEntries = pages.map((page) => {
+    const slot = document.createElement('div');
+    slot.className = 'docx-page-slot';
+    page.parentNode?.insertBefore(slot, page);
+    slot.appendChild(page);
+    return {
+      page,
+      slot,
+      natW: Math.max(page.offsetWidth, page.scrollWidth) || 794,
+      natH: Math.max(page.offsetHeight, page.scrollHeight) || 1123,
+    };
+  });
+
+  const syncSizesFn = () => {
+    let changed = false;
+    for (const entry of pageEntries) {
+      const w = Math.max(entry.page.offsetWidth, entry.page.scrollWidth);
+      const h = Math.max(entry.page.offsetHeight, entry.page.scrollHeight);
+      if (w > 0 && Math.abs(w - entry.natW) >= 1) {
+        entry.natW = w;
+        changed = true;
+      }
+      if (h > 0 && Math.abs(h - entry.natH) >= 1) {
+        entry.natH = h;
+        changed = true;
+      }
+    }
+    return changed;
+  };
+
+  mountPagedViewer({
+    editorEl,
+    wrapper,
+    pageEntries,
+    defaultWidth: 794,
+    syncSizesFn,
+    applyScaleFn: (entry, scale) => {
+      entry.slot.style.width = `${Math.round(entry.natW * scale)}px`;
+      entry.slot.style.height = `${Math.round(entry.natH * scale)}px`;
+      entry.page.style.transform = `scale(${scale})`;
+    },
+    name,
+    downloadUrl,
+    sessionId,
+  });
+}
+
+async function mountPptxViewer({ pptxLib, blob, name, downloadUrl, sessionId }) {
+  const editorEl = document.getElementById('docx-editor');
+  const titleEl = document.getElementById('docx-tb-title');
+  if (!editorEl) return;
+
+  if (titleEl) titleEl.textContent = name || 'Presentation';
+  editorEl.innerHTML = '';
+  editorEl.scrollTop = 0;
+  editorEl.scrollLeft = 0;
+
+  const viewer = new pptxLib.PptxViewer(editorEl, {
+    mode: 'list',
+    scale: 1,
+    keyboard: false,
+    themeProcess: true,
+    mediaProcess: true,
+    slideshow: { nav: false },
+  });
+
+  try {
+    await viewer.load(blob);
+  } catch (err) {
+    try { viewer.destroy(); } catch (e) {}
+    throw err;
+  }
+
+  if (sessionId !== docLightboxSessionId) {
+    try { viewer.destroy(); } catch (e) {}
+    return;
+  }
+
+  // Hand resize/scale control over to mountPagedViewer so PptxViewer won't reset zoom on resize.
+  viewer.resizeObserver?.disconnect();
+
+  const wrapper = editorEl.querySelector('.pptxjs-viewer') || editorEl;
+  const fallbackW = viewer.presentation?.width || 960;
+  const fallbackH = viewer.presentation?.height || 540;
+  const wraps = Array.from(editorEl.querySelectorAll('.pptxjs-slide-wrap'));
+  const pageEntries = wraps.map((slot) => ({
+    slot,
+    page: slot.querySelector('.slide') || slot,
+    natW: parseFloat(slot.style.getPropertyValue('--pptx-w')) || fallbackW,
+    natH: parseFloat(slot.style.getPropertyValue('--pptx-h')) || fallbackH,
+  }));
+
+  mountPagedViewer({
+    editorEl,
+    wrapper,
+    pageEntries,
+    defaultWidth: fallbackW,
+    applyScaleFn: (entry, scale) => {
+      entry.slot.style.setProperty('--pptx-scale', String(scale));
+    },
+    name,
+    downloadUrl,
+    sessionId,
+    extraCleanup: () => viewer.destroy(),
   });
 }
 
@@ -1367,6 +1484,7 @@ export function openDocLightbox(url, name, ext, push = true) {
   }
 
   const isDocx = DOCX_EXTS.has(ext) || /\.docx(\?|#|$)/i.test(url);
+  const isPptx = PPTX_EXTS.has(ext) || /\.pptx(\?|#|$)/i.test(url);
   const isMsDoc = MS_DOC_EXTS.has(ext);
   const isGoogleDoc = GOOGLE_DOC_EXTS.has(ext);
   const isPdf = ext === 'pdf' || /\.pdf(\?|#|$)/i.test(url);
@@ -1432,13 +1550,13 @@ export function openDocLightbox(url, name, ext, push = true) {
         }
       }).catch(() => {});
     }
-  } else if (isDocx && docxC) {
+  } else if ((isDocx || isPptx) && docxC) {
     lb.classList.add('no-header');
     docxC.style.display = 'flex';
     docxC.classList.add('active');
     if (loader) {
       loader.classList.add('overlay-top');
-      loader.innerHTML = '<div class="spinner" style="margin-bottom: 16px;"></div>Loading document...';
+      loader.innerHTML = `<div class="spinner" style="margin-bottom: 16px;"></div>Loading ${isPptx ? 'presentation' : 'document'}...`;
       loader.style.display = 'flex';
     }
 
@@ -1455,16 +1573,17 @@ export function openDocLightbox(url, name, ext, push = true) {
       } catch (e) {}
     }
 
-    const showDocxError = () => {
+    const showDocError = () => {
       hideDocLoader();
       lb.classList.remove('no-header');
       destroyCurrentDocxViewer();
       const editorEl = document.getElementById('docx-editor');
       if (editorEl) {
+        const label = isPptx ? 'presentation' : 'Word document';
         editorEl.innerHTML = `
           <div style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--text);">
-            <div style="font-weight:700;font-size:0.95rem;">Unable to preview this Word document.</div>
-            <a href="${escHtml(downloadUrl)}" class="res-btn btn-view" style="padding:10px 16px;font-size:0.85rem;text-decoration:none;" download>Download Document</a>
+            <div style="font-weight:700;font-size:0.95rem;">Unable to preview this ${label}.</div>
+            <a href="${escHtml(downloadUrl)}" class="res-btn btn-view" style="padding:10px 16px;font-size:0.85rem;text-decoration:none;" download>Download ${isPptx ? 'Presentation' : 'Document'}</a>
           </div>`;
       }
     };
@@ -1474,17 +1593,22 @@ export function openDocLightbox(url, name, ext, push = true) {
       return res.blob();
     });
 
-    Promise.all([loadDocxPreview(), docBlobPromise])
-      .then(async ([docxLib, blob]) => {
+    const libPromise = isPptx ? loadPptxJs() : loadDocxPreview();
+    Promise.all([libPromise, docBlobPromise])
+      .then(async ([lib, blob]) => {
         if (sessionId !== docLightboxSessionId) return;
-        await mountDocxViewer({ docxLib, blob, name, downloadUrl, sessionId });
+        if (isPptx) {
+          await mountPptxViewer({ pptxLib: lib, blob, name, downloadUrl, sessionId });
+        } else {
+          await mountDocxViewer({ docxLib: lib, blob, name, downloadUrl, sessionId });
+        }
         if (sessionId !== docLightboxSessionId) return;
         hideDocLoader();
       })
       .catch((err) => {
         if (sessionId !== docLightboxSessionId) return;
-        console.error('DOCX preview failed:', err);
-        showDocxError();
+        console.error(`${isPptx ? 'PPTX' : 'DOCX'} preview failed:`, err);
+        showDocError();
       });
   } else if (isMsDoc || isGoogleDoc || (!isPdf && !isVideo && !isAudio)) {
     if (loader) loader.style.display = 'flex';

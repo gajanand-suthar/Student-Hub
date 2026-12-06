@@ -101,3 +101,49 @@
   .materials-share-toggle { padding: 7px 9px; font-size: .7rem; }
   .shared-material-frame { height: 52vh; }
 }
+
+/* Top-level switcher: existing Moodle content stays in Official. */
+.course-resource-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.course-resource-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.course-resource-tab {
+  min-height: 40px;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--muted);
+  font: 700 .83rem 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.course-resource-tab:hover { color: var(--text); }
+.course-resource-tab.is-active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 2px 7px rgba(37, 99, 235, .18);
+}
+.course-resource-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.course-resource-panel { min-width: 0; }
+.course-resource-panel[hidden] { display: none !important; }
+.course-nonofficial-panel > .course-materials-card { margin-top: 0; }
+@media (max-width: 520px) {
+  .course-resource-layout { gap: 10px; }
+  .course-resource-tab { min-height: 42px; font-size: .8rem; }
+}

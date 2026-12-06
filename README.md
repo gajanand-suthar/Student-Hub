@@ -64,7 +64,7 @@ Whether it is refining CSS styles, fixing layout issues on specific mobile devic
 - Built-in PDF reader using EmbedPDF for in-app document viewing without downloading.
 - Built-in audio and video media playback using Plyr.
 - Categorized resource badges for documents, presentations, spreadsheets, quizzes, and links.
-- Course-specific study links shared by classmates directly inside each Moodle course, with safe previews where supported.
+- Moodle course resources are separated into **Official** (existing Moodle materials, unchanged) and **Non-Official** (links shared by classmates for that course), with safe previews where supported.
 
 ### 5. Notices & Department Syllabi
 - In-app notification viewer for college circulars and official announcements.

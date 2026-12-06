@@ -265,3 +265,90 @@ export async function mountCourseMaterials(course, target) {
   target.append(panel);
   await loadMaterials();
 }
+
+
+// ── Official / Non-Official course resource switcher ───────────
+// The Official panel receives the existing Moodle-rendered HTML unchanged.
+// Student-shared links are kept in their own Non-Official panel.
+export async function mountCourseResourceTabs(course, target, officialContentHtml) {
+  if (!target) return;
+
+  const layout = document.createElement('div');
+  layout.className = 'course-resource-layout';
+
+  const tabList = document.createElement('div');
+  tabList.className = 'course-resource-tabs';
+  tabList.setAttribute('role', 'tablist');
+  tabList.setAttribute('aria-label', 'Course resource type');
+
+  const officialTab = document.createElement('button');
+  officialTab.type = 'button';
+  officialTab.className = 'course-resource-tab is-active';
+  officialTab.id = 'course-official-tab';
+  officialTab.setAttribute('role', 'tab');
+  officialTab.setAttribute('aria-selected', 'true');
+  officialTab.setAttribute('aria-controls', 'course-official-panel');
+  officialTab.tabIndex = 0;
+  officialTab.textContent = 'Official';
+
+  const nonOfficialTab = document.createElement('button');
+  nonOfficialTab.type = 'button';
+  nonOfficialTab.className = 'course-resource-tab';
+  nonOfficialTab.id = 'course-nonofficial-tab';
+  nonOfficialTab.setAttribute('role', 'tab');
+  nonOfficialTab.setAttribute('aria-selected', 'false');
+  nonOfficialTab.setAttribute('aria-controls', 'course-nonofficial-panel');
+  nonOfficialTab.tabIndex = -1;
+  nonOfficialTab.textContent = 'Non-Official';
+
+  const officialPanel = document.createElement('section');
+  officialPanel.className = 'course-resource-panel course-official-panel';
+  officialPanel.id = 'course-official-panel';
+  officialPanel.setAttribute('role', 'tabpanel');
+  officialPanel.setAttribute('aria-labelledby', officialTab.id);
+  officialPanel.tabIndex = 0;
+  officialPanel.innerHTML = String(officialContentHtml || '');
+
+  const nonOfficialPanel = document.createElement('section');
+  nonOfficialPanel.className = 'course-resource-panel course-nonofficial-panel';
+  nonOfficialPanel.id = 'course-nonofficial-panel';
+  nonOfficialPanel.setAttribute('role', 'tabpanel');
+  nonOfficialPanel.setAttribute('aria-labelledby', nonOfficialTab.id);
+  nonOfficialPanel.tabIndex = 0;
+  nonOfficialPanel.hidden = true;
+
+  const selectTab = (selected) => {
+    const showOfficial = selected === 'official';
+    officialTab.classList.toggle('is-active', showOfficial);
+    nonOfficialTab.classList.toggle('is-active', !showOfficial);
+    officialTab.setAttribute('aria-selected', String(showOfficial));
+    nonOfficialTab.setAttribute('aria-selected', String(!showOfficial));
+    officialTab.tabIndex = showOfficial ? 0 : -1;
+    nonOfficialTab.tabIndex = showOfficial ? -1 : 0;
+    officialPanel.hidden = !showOfficial;
+    nonOfficialPanel.hidden = showOfficial;
+  };
+
+  officialTab.addEventListener('click', () => selectTab('official'));
+  nonOfficialTab.addEventListener('click', () => selectTab('nonofficial'));
+
+  const handleTabKeydown = (event) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' ||
+        event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const nextTab = event.key === 'Home' || event.key === 'ArrowLeft'
+        ? officialTab
+        : nonOfficialTab;
+      selectTab(nextTab === officialTab ? 'official' : 'nonofficial');
+      nextTab.focus();
+    }
+  };
+  officialTab.addEventListener('keydown', handleTabKeydown);
+  nonOfficialTab.addEventListener('keydown', handleTabKeydown);
+
+  tabList.append(officialTab, nonOfficialTab);
+  layout.append(tabList, officialPanel, nonOfficialPanel);
+  target.replaceChildren(layout);
+
+  await mountCourseMaterials(course, nonOfficialPanel);
+}

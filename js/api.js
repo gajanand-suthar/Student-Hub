@@ -378,12 +378,11 @@ export const api = {
     return res.json();
   },
 
-  // ── Student-shared materials for a Moodle course ──
-  // Identity and semester are always derived by the authenticated Worker.
+  // ── Shared notes for a course ──
   async getStudyMaterials(courseId) {
     const id = String(courseId || '').trim();
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
-      throw new Error('A valid Moodle course is required.');
+      throw new Error('A valid course is required.');
     }
     await ensureSession();
     const params = new URLSearchParams({ courseId: id });
@@ -393,18 +392,42 @@ export const api = {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      const error = new Error(err.error || 'Could not load course materials (HTTP ' + res.status + ').');
+      const error = new Error(err.error || 'Could not load shared notes (HTTP ' + res.status + ').');
       error.status = res.status;
       throw error;
     }
     return res.json();
   },
 
-  async shareStudyMaterial({ courseId, title, description, url }) {
+  async shareStudyMaterial({ courseId, courseName, title, description, url, authorName }) {
     const id = String(courseId || '').trim();
     if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
-      throw new Error('A valid Moodle course is required.');
+      throw new Error('A valid course is required.');
     }
-    return this.post('/api/study-materials', { courseId: id, title, description, url });
+    return this.post('/api/study-materials', {
+      courseId: id,
+      courseName: courseName || '',
+      title,
+      description: description || '',
+      url,
+      authorName: authorName || ''
+    });
+  },
+
+  async deleteStudyMaterial(id) {
+    await ensureSession();
+    const res = await fetch(this.getApiUrl('/api/study-materials/' + encodeURIComponent(id)), {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+    return res.json();
+  },
+
+  async reportStudyMaterial(id) {
+    return this.post('/api/study-materials/' + encodeURIComponent(id) + '/report', {});
   }
 };

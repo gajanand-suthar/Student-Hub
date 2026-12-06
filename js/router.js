@@ -109,6 +109,17 @@ export function initRouter(callback) {
       return;
     }
 
+    // 4b. Share Notes modal (close modal or consume programmatic back)
+    if (window._shareModalClosing) {
+      window._shareModalClosing = false;
+      return;
+    }
+    const shareNotesModal = document.getElementById('share-notes-modal');
+    if (shareNotesModal && shareNotesModal.classList.contains('active')) {
+      if (typeof window.closeShareNotesModal === 'function') window.closeShareNotesModal(false);
+      return;
+    }
+
     // 5. Logout confirm modal (close modal)
     const logoutModal = document.getElementById('logout-confirm-modal');
     if (logoutModal && logoutModal.classList.contains('active')) {

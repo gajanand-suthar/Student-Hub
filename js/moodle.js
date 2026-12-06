@@ -15,6 +15,7 @@ let allCourses = [];       // all enrolled courses across all semesters
 let cachedCourses = [];    // courses for the currently selected semester
 let displayedCourses = []; // currently rendered courses (filtered or searched)
 let userName = 'Anonymous';
+let openCourseReqId = 0;
 
 // ── File Extension Classification Sets & Badge Map ────────────
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico', 'tiff', 'tif', 'avif', 'heic']);
@@ -525,11 +526,16 @@ export async function openCourse(idx) {
     history.pushState({ route: 'moodle', subview: 'content' }, '', window.location.pathname + window.location.search);
   }
 
+  const reqId = ++openCourseReqId;
   try {
     const sections = await api.moodleCall(token, 'core_course_get_contents', { courseid: course.id });
+    if (reqId !== openCourseReqId) return;
     if (!Array.isArray(sections) || !sections.length) {
       if (listEl) {
-        await mountCourseResourceTabs(course, listEl, stateHtml('No content in this course.'));
+        mountCourseResourceTabs(course, listEl, stateHtml('No content in this course.'), {
+          courseName: info.name,
+          authorName: userName
+        });
         initStickyHeaders();
       }
       return;
@@ -673,20 +679,26 @@ export async function openCourse(idx) {
     });
 
     if (!hasAny) html = stateHtml('No downloadable content in this course.');
+    if (reqId !== openCourseReqId) return;
     if (listEl) {
-      await mountCourseResourceTabs(course, listEl, html);
+      mountCourseResourceTabs(course, listEl, html, {
+        courseName: info.name,
+        authorName: userName
+      });
       initStickyHeaders();
     }
   } catch (e) {
+    if (reqId !== openCourseReqId) return;
     if (e.message === 'invalidtoken') {
       handleInvalidToken();
       return;
     }
     if (listEl) {
-      await mountCourseResourceTabs(
+      mountCourseResourceTabs(
         course,
         listEl,
-        stateHtml('Could not load course contents. Please try again.')
+        stateHtml('Could not load course contents. Please try again.'),
+        { courseName: info.name, authorName: userName }
       );
       initStickyHeaders();
     }

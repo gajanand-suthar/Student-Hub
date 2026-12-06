@@ -376,5 +376,35 @@ export const api = {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
+  },
+
+  // ── Student-shared materials for a Moodle course ──
+  // Identity and semester are always derived by the authenticated Worker.
+  async getStudyMaterials(courseId) {
+    const id = String(courseId || '').trim();
+    if (!/^[1-9]\\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      throw new Error('A valid Moodle course is required.');
+    }
+    await ensureSession();
+    const params = new URLSearchParams({ courseId: id });
+    const res = await fetch(this.getApiUrl('/api/study-materials?' + params.toString()), {
+      headers: getAuthHeaders(),
+      cache: 'no-store'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const error = new Error(err.error || 'Could not load course materials (HTTP ' + res.status + ').');
+      error.status = res.status;
+      throw error;
+    }
+    return res.json();
+  },
+
+  async shareStudyMaterial({ courseId, title, description, url }) {
+    const id = String(courseId || '').trim();
+    if (!/^[1-9]\\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      throw new Error('A valid Moodle course is required.');
+    }
+    return this.post('/api/study-materials', { courseId: id, title, description, url });
   }
 };

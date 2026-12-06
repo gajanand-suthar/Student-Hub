@@ -5,6 +5,7 @@
 import { CONFIG } from './config.js';
 import { api } from './api.js';
 import { loadCreds, escHtml, toTitleCase, loadUser } from './shared.js';
+import { mountCourseMaterials } from './materials.js';
 
 // ── State Management ──────────────────────────────────────────
 let token = '';
@@ -527,7 +528,11 @@ export async function openCourse(idx) {
   try {
     const sections = await api.moodleCall(token, 'core_course_get_contents', { courseid: course.id });
     if (!Array.isArray(sections) || !sections.length) {
-      if (listEl) listEl.innerHTML = stateHtml('No content in this course.');
+      if (listEl) {
+        listEl.innerHTML = stateHtml('No content in this course.');
+        await mountCourseMaterials(course, listEl);
+        initStickyHeaders();
+      }
       return;
     }
 
@@ -672,13 +677,19 @@ export async function openCourse(idx) {
     if (listEl) {
       listEl.innerHTML = html;
       initStickyHeaders();
+      await mountCourseMaterials(course, listEl);
+      initStickyHeaders();
     }
   } catch (e) {
     if (e.message === 'invalidtoken') {
       handleInvalidToken();
       return;
     }
-    if (listEl) listEl.innerHTML = stateHtml('Could not load course contents. Please try again.');
+    if (listEl) {
+      listEl.innerHTML = stateHtml('Could not load course contents. Please try again.');
+      await mountCourseMaterials(course, listEl);
+      initStickyHeaders();
+    }
   }
 }
 

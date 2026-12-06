@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'student-hub-spa-';
-const CACHE_NAME = CACHE_PREFIX + 'v35';
+const CACHE_NAME = CACHE_PREFIX + 'v37';
 const PRECACHE = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const PRECACHE = [
   './css/dashboard.css',
   './css/attendance.css',
   './css/moodle.css',
+  './css/materials.css',
   './css/results.css',
   './js/config.js',
   './js/api.js',
@@ -21,6 +22,7 @@ const PRECACHE = [
   './js/dashboard.js',
   './js/attendance.js',
   './js/moodle.js',
+  './js/materials.js',
   './js/results.js',
   './vendor/jszip.min.js',
   './vendor/docx-preview.min.js',

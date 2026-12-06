@@ -1,0 +1,316 @@
+/* Course resource tabs (Moodle / Shared Notes) */
+.course-resource-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 0 auto;
+  min-width: 0;
+  min-height: 100%;
+}
+
+.course-resource-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+  flex-shrink: 0;
+}
+
+[data-theme=dark] .course-resource-tabs {
+  background: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.course-resource-tab {
+  min-height: 36px;
+  border: 0;
+  border-radius: 11px;
+  padding: 7px 12px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course-resource-tab:hover {
+  color: var(--text);
+}
+
+.course-resource-tab:active {
+  transform: scale(0.98);
+}
+
+.course-resource-tab.is-active {
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.24);
+}
+
+.course-resource-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.course-resource-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+.course-resource-panel[hidden],
+.sn-toolbar[hidden],
+.sn-state[hidden],
+.sn-list[hidden],
+.sn-modal-error[hidden] {
+  display: none !important;
+}
+
+/* Shared Notes container */
+.sn-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: 10px;
+}
+
+.sn-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 4px 2px;
+}
+
+.sn-count {
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  color: var(--text);
+}
+
+.sn-add-btn,
+.sn-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: none;
+  border-radius: 12px;
+  padding: 9px 16px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.sn-add-btn {
+  padding: 8px 14px;
+  font-size: 0.78rem;
+  border-radius: 11px;
+}
+
+.sn-add-btn:hover,
+.sn-btn-primary:hover { opacity: 0.92; }
+.sn-add-btn:active,
+.sn-btn-primary:active { transform: scale(0.97); }
+.sn-btn-primary:disabled { cursor: wait; opacity: 0.65; }
+
+/* Centered minimal empty / loading / error states */
+.sn-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+  margin: auto 0;
+  gap: 14px;
+  padding: 32px 20px 44px;
+}
+
+.sn-state-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(37, 99, 235, 0.08);
+  color: var(--accent);
+  border: 1.5px solid rgba(37, 99, 235, 0.15);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.08);
+}
+
+[data-theme=dark] .sn-state-icon {
+  background: rgba(37, 99, 235, 0.14);
+  border-color: rgba(37, 99, 235, 0.3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.sn-state-text {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.sn-state.error .sn-state-text {
+  color: var(--danger);
+}
+
+/* Share Notes Modal Form */
+.sn-modal-field {
+  margin-bottom: 12px;
+}
+
+.sn-modal-label {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.sn-modal-textarea {
+  height: auto;
+  min-height: 78px;
+  padding: 10px 12px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.sn-modal-error {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--danger);
+  text-align: center;
+}
+
+/* Shared note cards — compact single-row layout matching Moodle res-item */
+.sn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sn-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.sn-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sn-card-title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.sn-card-meta {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sn-card-desc {
+  margin: 3px 0 0;
+  font-size: 0.77rem;
+  color: var(--muted);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sn-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sn-open-btn {
+  text-decoration: none;
+}
+
+.sn-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  padding: 0 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sn-icon-btn:hover {
+  background: rgba(100, 116, 139, 0.1);
+  color: var(--text);
+}
+
+.sn-delete-btn:hover,
+.sn-delete-btn.is-armed {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger);
+}
+
+.sn-icon-btn.is-reported {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.sn-icon-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+@media (max-width: 520px) {
+  .sn-card {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+}

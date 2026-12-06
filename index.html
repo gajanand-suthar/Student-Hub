@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="./css/dashboard.css">
   <link rel="stylesheet" href="./css/attendance.css">
   <link rel="stylesheet" href="./css/moodle.css">
+  <link rel="stylesheet" href="./css/materials.css">
   <link rel="stylesheet" href="./css/results.css">
 
 
@@ -616,7 +617,7 @@
       <div id="view-courses" class="view">
         <div class="dashboard-header">
           <div class="header-row">
-            <h1 class="dashboard-title">My Courses</h1>
+            <h1 class="dashboard-title">Courses &amp; Notes</h1>
             <button class="btn-refresh" id="refresh-btn" onclick="refreshCourses()" aria-label="Refresh courses">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
             </button>
@@ -823,7 +824,7 @@
     <svg width="18" height="18" viewBox="0 0 512 512" fill="none"><rect x="32" y="32" width="448" height="448" rx="100" stroke="currentColor" stroke-width="36"/><path fill="currentColor" d="M256 120L120 235V392H210V300H302V392H392V235L256 120Z"/></svg>Home
   </a>
   <a class="nav-tab" href="./moodle/">
-    <svg width="18" height="18" viewBox="0 0 512 512" fill="none"><rect x="32" y="32" width="448" height="448" rx="100" stroke="currentColor" stroke-width="36" fill="none"/><g transform="translate(86, 74) scale(2.5)" fill="currentColor" stroke="currentColor"><path fill="currentColor" d="M106.259 105.754V66.975c0-8.164-3.397-12.244-10.034-12.244-6.629 0-10.034 4.08-10.034 12.244v38.779H66.294V66.975c0-8.164-3.228-12.244-9.862-12.244-6.633 0-10.036 4.08-10.036 12.244v38.779H26.667V64.768c0-8.504 2.891-14.801 8.844-19.223 5.102-3.91 12.246-5.777 20.92-5.777 9.015 0 15.478 2.207 19.727 6.801 3.57-4.594 10.207-6.801 19.897-6.801 8.844 0 15.819 1.867 20.922 5.777 5.951 4.422 8.843 10.719 8.843 19.223v41.152h-19.563v-.166z"/><path fill="currentColor" opacity="0.85" d="M28.539 49.627l-2.041 10.207c18.708 6.291 36.395.166 45.751-16.158-13.778-9.522-26.535.17-43.71 5.951"/><path fill="currentColor" opacity="0.7" d="M28.539 47.08c-.681 3.91-1.192 7.65-1.872 11.563 17.857 6.125 35.375.85 44.73-15.137-11.909-13.776-25.17-2.383-42.858 3.574"/><path fill="currentColor" opacity="0.6" d="M49.799 51.668c-8.164-1.701-17.009 2.555-23.131 6.975-3.912-28.57 13.777-27.893 36.903-20.75-1.529 6.975-4.083 16.33-8.502 21.941-.169-3.744-1.869-6.293-5.27-8.166"/><path fill="currentColor" opacity="0.8" d="M2.178 47.08c29.932-18.031 46.77-21.43 81.634-25-40.478 31.969-41.499 25-81.634 25"/><path stroke="currentColor" stroke-width=".5" fill="none" d="M83.812 22.246L51.667 45.545"/><path opacity=".23" fill="currentColor" d="M45.545 34.66c.34 3.744-.511-3.572 0 0"/><path stroke="currentColor" stroke-width=".5" fill="none" d="M2.178 47.08l49.489-1.535"/><path stroke="currentColor" stroke-width=".5" d="M42.484 35.002C33.98 37.383 6.09 43.506 5.747 47.08c-.849 6.631-.167 17.176-.167 17.176" fill="none"/><path fill="currentColor" d="M8.131 89.596c-3.063-7.652-6.804-16.158-2.384-26.703C8.64 72.756 8.131 80.24 8.131 89.596"/><path fill="currentColor" d="M41.076 33.844c.708-.25 1.384-.17 1.509.184.126.355-.344.846-1.052 1.096-.709.256-1.384.172-1.51-.184-.127-.352.344-.844 1.053-1.096z"/></g></svg>Moodle
+    <svg width="18" height="18" viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"><rect x="32" y="32" width="448" height="448" rx="100"/><path d="M168 170h176"/><path d="M168 256h176"/><path d="M168 342h112"/></svg>Notes
   </a>
   <a class="nav-tab" href="./attendance/">
     <svg width="18" height="18" viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="36"><rect x="32" y="32" width="448" height="448" rx="100"/><rect x="142" y="281" width="60" height="90" rx="30" fill="currentColor" stroke="none" opacity="0.4"/><rect x="226" y="221" width="60" height="150" rx="30" fill="currentColor" stroke="none" opacity="0.7"/><rect x="310" y="141" width="60" height="230" rx="30" fill="currentColor" stroke="none"/></svg>Attendance
@@ -833,6 +834,42 @@
   </a>
 </div>
 
+
+<!-- Share Notes Modal -->
+<div id="share-notes-modal" class="modal-overlay" onclick="if(event.target===this)closeShareNotesModal()">
+  <div class="modal-card" style="width: min(390px, 100%); text-align: left; padding: 22px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text);">Share Notes</h3>
+      <button type="button" class="nm-icon-btn" onclick="closeShareNotesModal()" style="width: 30px; height: 30px;" aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <form id="share-notes-form">
+      <div class="sn-modal-field">
+        <label class="sn-modal-label" for="sn-modal-title">Title</label>
+        <input id="sn-modal-title" class="s-input" type="text" maxlength="120" required placeholder="eg, Unit 1 notes">
+      </div>
+
+      <div class="sn-modal-field">
+        <label class="sn-modal-label" for="sn-modal-url">Link</label>
+        <input id="sn-modal-url" class="s-input" type="url" inputmode="url" maxlength="2048" required placeholder="https://" autocapitalize="none">
+      </div>
+
+      <div class="sn-modal-field">
+        <label class="sn-modal-label" for="sn-modal-desc">Description <span style="font-weight:500;opacity:0.75;">(optional)</span></label>
+        <textarea id="sn-modal-desc" class="s-input sn-modal-textarea" maxlength="500" rows="3" placeholder="Topics covered or brief instructions"></textarea>
+      </div>
+
+      <p id="sn-modal-error" class="sn-modal-error" role="alert" hidden></p>
+
+      <div style="display: flex; gap: 8px; margin-top: 14px;">
+        <button type="button" class="modal-btn modal-btn-cancel" onclick="closeShareNotesModal()">Cancel</button>
+        <button type="submit" id="sn-modal-submit" class="modal-btn modal-btn-save" style="flex:1;">Share</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- Logout Confirmation Modal -->
 <div id="logout-confirm-modal" class="modal-overlay" onclick="if(event.target===this)closeLogoutConfirm()">

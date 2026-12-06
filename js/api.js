@@ -382,7 +382,7 @@ export const api = {
   // Identity and semester are always derived by the authenticated Worker.
   async getStudyMaterials(courseId) {
     const id = String(courseId || '').trim();
-    if (!/^[1-9]\\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
       throw new Error('A valid Moodle course is required.');
     }
     await ensureSession();
@@ -402,7 +402,7 @@ export const api = {
 
   async shareStudyMaterial({ courseId, title, description, url }) {
     const id = String(courseId || '').trim();
-    if (!/^[1-9]\\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
       throw new Error('A valid Moodle course is required.');
     }
     return this.post('/api/study-materials', { courseId: id, title, description, url });

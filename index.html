@@ -559,12 +559,18 @@
           </div>
           <div class="tab-panel" id="tab-cie">
             <div class="desk-panel-head desk-panel-head--cie">
-              <span class="desk-panel-title">CIE Breakdown</span>
-              <span class="desk-panel-sub">tap to expand</span>
+              <span class="desk-panel-title" id="cie-panel-title">CIE Breakdown</span>
+              <div class="cie-sub-toggle" id="cie-sub-toggle" role="tablist" aria-label="CIE View Mode">
+                <button type="button" class="cie-sub-btn active" data-view="breakdown" onclick="switchCieView('breakdown')">Breakdown</button>
+                <button type="button" class="cie-sub-btn" data-view="simulator" onclick="switchCieView('simulator')">GPA Simulator</button>
+              </div>
             </div>
             <div class="desk-panel-body desk-panel-body--cie">
               <div class="cie-panel" id="cie-accordion-container">
                 <div class="empty-panel">Loading CIE records...</div>
+              </div>
+              <div class="gpa-sim-panel" id="gpa-simulator-container" style="display:none;">
+                <div class="empty-panel">No CIE data available for simulation.</div>
               </div>
             </div>
           </div>

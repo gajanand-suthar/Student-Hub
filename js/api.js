@@ -185,6 +185,38 @@ export const api = {
     return this._checkPortalResponse(res);
   },
 
+  // ── Hall Ticket ──
+  async downloadHallTicket(params = {}) {
+    await ensureSession();
+    const fd = new FormData();
+    if (params.usn) fd.append('usn', String(params.usn).trim().toUpperCase());
+    if (params.sem) fd.append('sem', params.sem);
+    if (params.examId !== undefined && params.examId !== null && params.examId !== '') {
+      fd.append('examId', String(params.examId));
+      fd.append('semId', String(params.semId ?? ''));
+      fd.append('secdeptId', String(params.secdeptId ?? ''));
+    }
+
+    fd.append('dob', params.dob || '');
+    fd.append('idType', params.idType || '1');
+    fd.append('code', params.code || '');
+
+    const res = await fetch(this.getApiUrl('/api/hallticket'), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: fd
+    });
+
+    const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+      const data = await res.json();
+      return { isJson: true, status: res.status, data };
+    }
+    if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
+    const blob = await res.blob();
+    return { isJson: false, status: res.status, blob };
+  },
+
   // ── Moodle ──
   async moodleLogin(email, pass, name) {
     await ensureSession();

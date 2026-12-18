@@ -147,6 +147,7 @@ export function saveUserProfile(student, fallbackUsn = '') {
       sem: student.sem || existing.sem || '',
       primarySem: existing.primarySem || student.sem || '',
       photoUri: student.photoUri || existing.photoUri || null,
+      hallticketParams: student.hallticketParams || existing.hallticketParams || null,
       savedAt: Date.now()
     };
     localStorage.setItem(CONFIG.USER_KEY, JSON.stringify(profile));

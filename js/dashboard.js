@@ -4,7 +4,7 @@
 
 import { CONFIG } from './config.js';
 import { api } from './api.js';
-import { loadCreds, loadUser, saveUserProfile, saveRegisteredCourses, savePortalCookies, parseUsn, escHtml, ensureHumanSession, getSessionToken, setIdentityToken, showAppNoticeToast } from './shared.js';
+import { loadCreds, loadUser, saveUserProfile, saveRegisteredCourses, savePortalCookies, parseUsn, escHtml, ensureHumanSession, getSessionToken, getIdentityToken, setIdentityToken, showAppNoticeToast } from './shared.js';
 
 function getTodayISO() {
   const d = new Date();
@@ -2000,6 +2000,119 @@ export async function shareApp() {
   } catch (e) {}
 }
 
+// ── Hall Ticket Download ──
+const SURVEY_PORTAL_URL = 'https://niefeedback.contineo.in/';
+let htSurveyRequired = false;
+
+export async function downloadHallTicket() {
+  const btn = document.getElementById('download-ht-btn');
+
+  if (htSurveyRequired) {
+    resetHtBtn();
+    const a = document.createElement('a');
+    a.href = SURVEY_PORTAL_URL;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
+
+  const creds = loadCreds();
+  if (!creds || !creds.usn) {
+    showAppNoticeToast('Setup Required', 'Please complete setup first to download your hall ticket.');
+    return;
+  }
+
+  if (btn && !btn.getAttribute('data-original')) {
+    btn.setAttribute('data-original', btn.innerHTML);
+  }
+
+  if (btn) {
+    btn.innerHTML = `<svg class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg><span class="btn-lbl">Downloading...</span>`;
+    btn.disabled = true;
+  }
+
+  const user = loadUser();
+
+  try {
+    // Ensure a valid 7-day cryptographic identity token before calling /api/hallticket
+    if (!getIdentityToken() && creds.dob && creds.code) {
+      await ensureHumanSession();
+      const authRes = await api.login({
+        action: creds.cookies ? 'resume' : 'login',
+        usn: creds.usn,
+        dob: creds.dob,
+        idType: creds.idType || '1',
+        code: creds.code,
+        sem: user.sem || '',
+        cookies: creds.cookies || '',
+        sessionToken: getSessionToken()
+      });
+      const token = authRes?.identityToken || authRes?.student?.identityToken;
+      if (token) setIdentityToken(token);
+      if (authRes?.student?.cookies) savePortalCookies(authRes.student.cookies);
+      if (authRes?.student?.hallticketParams) {
+        saveUserProfile(authRes.student, creds.usn);
+      }
+    }
+
+    const activeParams = loadUser().hallticketParams || {};
+    const res = await api.downloadHallTicket({
+      usn: creds.usn,
+      dob: creds.dob,
+      idType: creds.idType,
+      code: creds.code,
+      sem: user.sem || '',
+      examId: activeParams.examId,
+      semId: activeParams.semId,
+      secdeptId: activeParams.secdeptId
+    });
+
+    if (res.isJson) {
+      if (res.data?.survey_required) {
+        htSurveyRequired = true;
+        if (btn) {
+          btn.classList.add('ht-survey-req');
+          btn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="btn-lbl">Survey incomplete — Tap to complete</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`;
+        }
+        return;
+      }
+      throw new Error(res.data?.error || 'Hall ticket download failed.');
+    }
+
+    const url = window.URL.createObjectURL(res.blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `HallTicket_${creds.usn}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+      a.remove();
+    }, 1000);
+    resetHtBtn();
+  } catch (err) {
+    showAppNoticeToast('Hall Ticket Download', err.message || 'Download failed.');
+    resetHtBtn();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function resetHtBtn() {
+  htSurveyRequired = false;
+  const btn = document.getElementById('download-ht-btn');
+  if (!btn) return;
+  const original = btn.getAttribute('data-original');
+  if (original) btn.innerHTML = original;
+  btn.classList.remove('ht-survey-req');
+  btn.disabled = false;
+}
+
 // Attach window handlers for dashboard events
 if (typeof window !== 'undefined') {
   window.checkCmScroll = checkCmScroll;
@@ -2009,6 +2122,7 @@ if (typeof window !== 'undefined') {
   window.obFinish = obFinish;
   window.toggleObDd = toggleObDd;
   window.pickObIdType = pickObIdType;
+  window.downloadHallTicket = downloadHallTicket;
   window.fetchNotices = fetchNotices;
   window.fetchDepartmentData = fetchDepartmentData;
   window.shareApp = shareApp;

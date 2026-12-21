@@ -306,3 +306,239 @@ details.bd-item[open] .bd-chevron{transform:rotate(90deg)}
     opacity: 1;
   }
 }
+
+/* ── CIE / GPA Simulator Toggle & Layout ── */
+.desk-panel-head--cie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.cie-sub-toggle {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: 100%;
+}
+
+@media (min-width: 700px) {
+  .desk-panel-head--cie {
+    margin-bottom: 0;
+  }
+  .cie-sub-toggle {
+    width: auto;
+  }
+}
+
+.cie-sub-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.cie-sub-btn.active {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.gpa-sim-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 8px;
+}
+
+@media (min-width: 700px) {
+  .gpa-sim-panel {
+    padding: 12px 18px 18px;
+    overflow-y: auto;
+  }
+}
+
+.sim-summary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.sim-sgpa-main {
+  display: flex;
+  flex-direction: column;
+}
+
+.sim-sgpa-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.sim-sgpa-val {
+  font-family: 'DM Mono', monospace;
+  font-size: 1.85rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sim-sgpa-meta {
+  display: flex;
+  gap: 14px;
+  text-align: center;
+}
+
+.sim-sgpa-meta > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.sim-meta-val {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.sim-meta-lbl {
+  font-size: 0.66rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sim-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-preset-btn {
+  flex: 1 1 auto;
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.sim-preset-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sim-courses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-course-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: opacity 0.15s;
+}
+
+.sim-course-row.is-zero-credit {
+  opacity: 0.6;
+}
+
+.sim-course-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sim-course-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sim-cie-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sim-course-controls {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sim-select {
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sim-see-pill {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  text-align: center;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.sim-see-guaranteed { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.sim-see-achievable { background: rgba(59, 130, 246, 0.14); color: #2563eb; }
+.sim-see-difficult  { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+.sim-see-impossible { background: rgba(239, 68, 68, 0.14); color: #dc2626; }
+.sim-see-neutral    { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+
+[data-theme=dark] .sim-see-guaranteed { color: #34d399; }
+[data-theme=dark] .sim-see-achievable { color: #60a5fa; }
+[data-theme=dark] .sim-see-difficult  { color: #fbbf24; }
+[data-theme=dark] .sim-see-impossible { color: #f87171; }
+
+.sim-zero-note {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-style: italic;
+  margin: 2px 0 0;
+}

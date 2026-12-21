@@ -358,6 +358,8 @@ export function renderStudentView(data, options = {}) {
   const cieContainer = document.getElementById('cie-accordion-container');
   if (cieContainer) cieContainer.innerHTML = cieHtml;
 
+  initGpaSimulator(cie);
+
   // Restore cached SGPA data if present in session storage
   if (!currentSgpaData) {
     try {
@@ -929,6 +931,218 @@ export function refreshData() {
   return fetchAttendanceData();
 }
 
+// ── GPA Simulator & Required SEE Calculator ──
+const GPA_SIM_CREDITS_KEY = 'nie_gpa_sim_credits_v1';
+const GRADE_SCALE = [
+  { grade: 'O',  gpa: 10, minMarks: 90, color: '#eab308' },
+  { grade: 'A+', gpa: 9,  minMarks: 80, color: '#10b981' },
+  { grade: 'A',  gpa: 8,  minMarks: 70, color: '#14b8a6' },
+  { grade: 'B',  gpa: 7,  minMarks: 60, color: '#3b82f6' },
+  { grade: 'C',  gpa: 6,  minMarks: 50, color: '#8b5cf6' },
+  { grade: 'P',  gpa: 5,  minMarks: 40, color: '#f59e0b' },
+];
+
+let gpaSimCourses = [];
+let activeCieView = 'breakdown';
+
+function loadSimCreditsMap() {
+  try {
+    return JSON.parse(localStorage.getItem(GPA_SIM_CREDITS_KEY) || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveSimCredit(code, credits) {
+  try {
+    const map = loadSimCreditsMap();
+    map[code] = credits;
+    localStorage.setItem(GPA_SIM_CREDITS_KEY, JSON.stringify(map));
+  } catch (e) {}
+}
+
+function getGradeForMarks(marks) {
+  for (const g of GRADE_SCALE) {
+    if (marks >= g.minMarks) return g;
+  }
+  return { grade: 'F', gpa: 0, minMarks: 0, color: '#ef4444' };
+}
+
+function calculateRequiredSEE(cieMarks, cieMax, targetGPA) {
+  const entry = GRADE_SCALE.find(g => g.gpa === targetGPA);
+  if (!entry) return { requiredSEE: 0, status: 'impossible' };
+
+  const cieStd = cieMax > 0 ? (cieMarks / cieMax) * 100 : 0;
+  const requiredSEE = Math.ceil((entry.minMarks * 2) - cieStd);
+
+  let status = 'achievable';
+  if (requiredSEE <= 0) status = 'guaranteed';
+  else if (requiredSEE > 100) status = 'impossible';
+  else if (requiredSEE > 85) status = 'difficult';
+
+  return { requiredSEE: Math.max(0, requiredSEE), status };
+}
+
+function initGpaSimulator(cieList) {
+  const savedCredits = loadSimCreditsMap();
+  gpaSimCourses = (cieList || []).map(subject => {
+    const code = subject.code || subject.name || '';
+    const cieMarks = Number(subject.marks) || 0;
+    const cieMax = Number(subject.maxMarks) || 100;
+    const credits = savedCredits[code] !== undefined
+      ? Number(savedCredits[code])
+      : (subject.credits !== undefined ? Number(subject.credits) : 3);
+    const cieStd = cieMax > 0 ? (cieMarks / cieMax) * 100 : 0;
+    const est = getGradeForMarks(cieStd);
+    return {
+      code,
+      name: subject.name || code,
+      cieMarks,
+      cieMax,
+      credits,
+      selectedGPA: est.gpa || 5,
+    };
+  });
+  renderGpaSimulator();
+}
+
+export function switchCieView(view) {
+  activeCieView = view === 'simulator' ? 'simulator' : 'breakdown';
+  const accEl = document.getElementById('cie-accordion-container');
+  const simEl = document.getElementById('gpa-simulator-container');
+  const titleEl = document.getElementById('cie-panel-title');
+
+  if (accEl) accEl.style.display = activeCieView === 'breakdown' ? '' : 'none';
+  if (simEl) simEl.style.display = activeCieView === 'simulator' ? '' : 'none';
+  if (titleEl) titleEl.textContent = activeCieView === 'simulator' ? 'GPA Simulator' : 'CIE Breakdown';
+
+  document.querySelectorAll('.cie-sub-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === activeCieView);
+  });
+}
+
+export function updateSimCredit(code, credits) {
+  const val = Math.max(0, Math.min(6, Number(credits) || 0));
+  const course = gpaSimCourses.find(c => c.code === code);
+  if (!course) return;
+  course.credits = val;
+  saveSimCredit(code, val);
+  renderGpaSimulator();
+}
+
+export function updateSimGrade(code, gpa) {
+  const course = gpaSimCourses.find(c => c.code === code);
+  if (!course) return;
+  course.selectedGPA = Number(gpa) || 5;
+  renderGpaSimulator();
+}
+
+export function applySimPreset(gpa) {
+  const target = Number(gpa) || 10;
+  gpaSimCourses.forEach(c => {
+    if (c.credits > 0) c.selectedGPA = target;
+  });
+  renderGpaSimulator();
+}
+
+function renderGpaSimulator() {
+  const container = document.getElementById('gpa-simulator-container');
+  if (!container) return;
+
+  if (!gpaSimCourses.length) {
+    container.innerHTML = '<div class="empty-panel">No CIE data available for simulation.</div>';
+    return;
+  }
+
+  const valid = gpaSimCourses.filter(c => c.credits > 0);
+  const totalCredits = valid.reduce((sum, c) => sum + c.credits, 0);
+  const weightedSum = valid.reduce((sum, c) => sum + c.selectedGPA * c.credits, 0);
+  const sgpa = totalCredits > 0 ? weightedSum / totalCredits : 0;
+
+  let sgpaColor = '#ef4444';
+  if (sgpa >= 9) sgpaColor = '#10b981';
+  else if (sgpa >= 8) sgpaColor = '#14b8a6';
+  else if (sgpa >= 7) sgpaColor = '#3b82f6';
+  else if (sgpa >= 6) sgpaColor = '#8b5cf6';
+
+  const bestWeightedSum = valid.reduce((sum, c) => {
+    const cieStd = c.cieMax > 0 ? (c.cieMarks / c.cieMax) * 100 : 0;
+    const maxFinal = (cieStd + 100) / 2;
+    return sum + getGradeForMarks(maxFinal).gpa * c.credits;
+  }, 0);
+  const bestPossible = totalCredits > 0 ? bestWeightedSum / totalCredits : 0;
+  const worstPossible = totalCredits > 0 ? 5 : 0;
+
+  const presetsHtml = [
+    { label: 'All O', gpa: 10 },
+    { label: 'All A+', gpa: 9 },
+    { label: 'All A', gpa: 8 },
+    { label: 'All B', gpa: 7 },
+  ].map(p => `<button type="button" class="sim-preset-btn" onclick="applySimPreset(${p.gpa})">${p.label}</button>`).join('');
+
+  const rowsHtml = gpaSimCourses.map(c => {
+    const seeReq = calculateRequiredSEE(c.cieMarks, c.cieMax, c.selectedGPA);
+    const gradeObj = GRADE_SCALE.find(g => g.gpa === c.selectedGPA) || GRADE_SCALE[0];
+    const safeCode = escHtml(c.code);
+
+    let seeLabel = `${seeReq.requiredSEE}+`;
+    if (c.credits === 0) seeLabel = 'No SEE';
+    else if (seeReq.status === 'guaranteed') seeLabel = 'Any';
+    else if (seeReq.status === 'impossible') seeLabel = 'Impossible';
+
+    const seeClass = c.credits === 0 ? 'neutral' : seeReq.status;
+
+    const creditOptions = [0, 1, 2, 3, 4, 5].map(cr =>
+      `<option value="${cr}" ${c.credits === cr ? 'selected' : ''}>${cr} Cr</option>`
+    ).join('');
+
+    const gradeOptions = GRADE_SCALE.map(g =>
+      `<option value="${g.gpa}" ${c.selectedGPA === g.gpa ? 'selected' : ''}>${g.grade} (${g.gpa})</option>`
+    ).join('');
+
+    return `
+      <div class="sim-course-row ${c.credits === 0 ? 'is-zero-credit' : ''}">
+        <div class="sim-course-head">
+          <div class="sim-course-title" title="${escHtml(c.name)}">${escHtml(c.name)}</div>
+          <span class="sim-cie-badge">CIE ${c.cieMarks}/${c.cieMax}</span>
+        </div>
+        <div class="sim-course-controls">
+          <select class="sim-select sim-credit-select" data-code="${safeCode}" aria-label="Credits for ${safeCode}" onchange="updateSimCredit(this.dataset.code, this.value)">
+            ${creditOptions}
+          </select>
+          <span class="sim-see-pill sim-see-${seeClass}" title="Minimum SEE marks needed out of 100">
+            SEE: ${escHtml(seeLabel)}
+          </span>
+          <select class="sim-select sim-grade-select" data-code="${safeCode}" aria-label="Target grade for ${safeCode}" style="color:${gradeObj.color};border-color:${gradeObj.color}55" onchange="updateSimGrade(this.dataset.code, this.value)">
+            ${gradeOptions}
+          </select>
+        </div>
+      </div>`;
+  }).join('');
+
+  const zeroCourses = gpaSimCourses.filter(c => c.credits === 0);
+  const zeroNote = zeroCourses.length
+    ? `<p class="sim-zero-note">* 0-credit courses (${zeroCourses.map(c => escHtml(c.name)).join(', ')}) are excluded from SGPA.</p>`
+    : '';
+
+  container.innerHTML = `
+    <div class="sim-summary-card">
+      <div class="sim-sgpa-main">
+        <span class="sim-sgpa-label">Predicted SGPA</span>
+        <span class="sim-sgpa-val" style="color:${sgpaColor}">${sgpa.toFixed(2)}</span>
+      </div>
+      <div class="sim-sgpa-meta">
+        <div><span class="sim-meta-val">${totalCredits}</span><span class="sim-meta-lbl">Credits</span></div>
+        <div><span class="sim-meta-val" style="color:#10b981">${bestPossible.toFixed(2)}</span><span class="sim-meta-lbl">Best</span></div>
+        <div><span class="sim-meta-val" style="color:#f59e0b">${worstPossible.toFixed(2)}</span><span class="sim-meta-lbl">Pass Min</span></div>
+      </div>
+    </div>
+    <div class="sim-presets-row">${presetsHtml}</div>
+    <div class="sim-courses-list">${rowsHtml}</div>
+    ${zeroNote}
+  `;
+}
+
 // Bind window helpers
 if (typeof window !== 'undefined') {
   window.switchTab = switchTab;
@@ -940,4 +1154,8 @@ if (typeof window !== 'undefined') {
   window.menuSwitchSem = menuSwitchSem;
   window.refreshData = refreshData;
   window.setAttGoalMode = setAttGoalMode;
+  window.switchCieView = switchCieView;
+  window.updateSimCredit = updateSimCredit;
+  window.updateSimGrade = updateSimGrade;
+  window.applySimPreset = applySimPreset;
 }

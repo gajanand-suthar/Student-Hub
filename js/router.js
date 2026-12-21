@@ -145,13 +145,16 @@ export function initRouter(callback) {
       }
     }
 
-    // 8. Homepage sections (calendar, notices, syllabus) -> return to timetable
+    // 8. Homepage sections (calendar, notices, syllabus) -> return to default home panel
     const viewDash = document.getElementById('view-dashboard');
     if (viewDash && viewDash.classList.contains('active')) {
+      const defaultSection = typeof window.getDefaultHomeSection === 'function'
+        ? window.getDefaultHomeSection()
+        : 'timetable';
       const activePanel = document.querySelector('#panel-calendar.active, #panel-notices.active, #panel-syllabus.active');
-      if (activePanel) {
+      if (activePanel && activePanel.id !== `panel-${defaultSection}`) {
         if (typeof window.toggleHomeSection === 'function') {
-          window.toggleHomeSection('timetable', false);
+          window.toggleHomeSection(defaultSection, false);
           return;
         }
       }

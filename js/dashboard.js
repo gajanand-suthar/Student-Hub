@@ -107,6 +107,99 @@ const CAL_MONTHS = [
 
 let currentCalMonthIdx = 0;
 let selectedCalSem = 'III';
+let lastPostLwdState = null;
+
+function resolveStudentCalSem() {
+  const user = loadUser() || {};
+  const mapSemNum = num => {
+    if (num <= 1) return 'I';
+    if (num <= 3) return 'III';
+    if (num <= 5) return 'V';
+    return 'VII';
+  };
+
+  if (user.semNum) {
+    const num = parseInt(user.semNum, 10) || 0;
+    if (num > 0) return mapSemNum(num);
+  }
+  if (user.semester) {
+    const num = parseInt(user.semester, 10) || 0;
+    if (num > 0) return mapSemNum(num);
+  }
+  if (user.sem) {
+    const romanMap = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
+    const num = romanMap[String(user.sem).trim().toUpperCase()] || parseInt(user.sem, 10) || 0;
+    if (num > 0) return mapSemNum(num);
+  }
+
+  const creds = loadCreds();
+  const usn = user.usn || creds?.usn || '';
+  if (usn) {
+    const inferred = parseUsn(usn)?.oddSemRoman;
+    if (inferred) return inferred;
+  }
+  return null;
+}
+
+function getLastWorkingDayForSem(semRoman) {
+  if (!semRoman) return null;
+  const lwdEvents = ACADEMIC_EVENTS.filter(
+    ev => ev.sems.includes(semRoman) && /last working day/i.test(ev.title)
+  );
+  if (!lwdEvents.length) return null;
+  return lwdEvents.reduce((latest, ev) => (ev.endDate > latest ? ev.endDate : latest), lwdEvents[0].endDate);
+}
+
+export function isPostLastWorkingDay() {
+  const semRoman = resolveStudentCalSem();
+  if (!semRoman) return false;
+  const lwdDate = getLastWorkingDayForSem(semRoman);
+  if (!lwdDate) return false;
+  return getTodayISO() > lwdDate;
+}
+
+export function getDefaultHomeSection() {
+  return isPostLastWorkingDay() ? 'notices' : 'timetable';
+}
+
+function syncTimetableVisibility(postLwd) {
+  const panelTimetable = document.getElementById('panel-timetable');
+  if (!panelTimetable) return;
+  panelTimetable.hidden = postLwd;
+  panelTimetable.style.display = postLwd ? 'none' : '';
+  if (postLwd) {
+    panelTimetable.classList.remove('active');
+  }
+}
+
+function initHomePanelsForTerm() {
+  const postLwd = isPostLastWorkingDay();
+  const modeChanged = lastPostLwdState !== null && lastPostLwdState !== postLwd;
+  lastPostLwdState = postLwd;
+
+  syncTimetableVisibility(postLwd);
+
+  if (postLwd) {
+    if (modeChanged || currentHomeSection === 'timetable') {
+      toggleHomeSection('notices', false);
+    } else if (currentHomeSection === 'notices') {
+      document.getElementById('panel-notices')?.classList.add('active');
+      const noticesBtn = document.getElementById('btn-toggle-notices');
+      noticesBtn?.classList.add('active');
+      noticesBtn?.setAttribute('aria-selected', 'true');
+      if (!noticesLoaded) fetchNotices(false);
+    }
+  } else {
+    if (modeChanged) {
+      toggleHomeSection('timetable', false);
+    }
+    initTimetable();
+  }
+
+  if (document.getElementById('panel-calendar')?.classList.contains('active')) {
+    initAcademicCalendar();
+  }
+}
 
 // ── Boot & Init ──
 export function initDashboard() {
@@ -120,10 +213,7 @@ export function initDashboard() {
 
   const consent = localStorage.getItem(CONFIG.CONSENT_KEY);
   if (!consent) {
-    if (document.getElementById('panel-calendar')?.classList.contains('active')) {
-      initAcademicCalendar();
-    }
-    initTimetable();
+    initHomePanelsForTerm();
     const cm = document.getElementById('consent-modal');
     if (cm) {
       cm.classList.add('active');
@@ -135,10 +225,7 @@ export function initDashboard() {
 }
 
 function continueBoot() {
-  if (document.getElementById('panel-calendar')?.classList.contains('active')) {
-    initAcademicCalendar();
-  }
-  initTimetable();
+  initHomePanelsForTerm();
 
   const creds = loadCreds();
   if (!creds || !creds.usn) {
@@ -440,36 +527,13 @@ export function obFinish(saveMoodle) {
   }
 
   document.getElementById('onboarding')?.classList.remove('active');
-  if (document.getElementById('panel-calendar')?.classList.contains('active')) {
-    initAcademicCalendar();
-  }
-  initTimetable();
+  initHomePanelsForTerm();
 }
 
 // ── Calendar Carousel ──
 export function initAcademicCalendar() {
-  let usn = null;
-  let resolved = false;
-
-  const user = loadUser();
-  if (user.semNum) {
-    const num = parseInt(user.semNum, 10) || 0;
-    if (num <= 1) selectedCalSem = 'I';
-    else if (num <= 3) selectedCalSem = 'III';
-    else if (num <= 5) selectedCalSem = 'V';
-    else selectedCalSem = 'VII';
-    resolved = true;
-  }
-  if (user.usn) usn = user.usn;
-
-  if (!resolved) {
-    const creds = loadCreds();
-    if (creds && creds.usn) usn = creds.usn;
-    if (usn) {
-      const inferred = parseUsn(usn)?.oddSemRoman;
-      if (inferred) selectedCalSem = inferred;
-    }
-  }
+  const resolvedSem = resolveStudentCalSem();
+  if (resolvedSem) selectedCalSem = resolvedSem;
 
   const ddEl = document.getElementById('cal-sem-dropdown');
   if (ddEl) ddEl.style.display = 'block';
@@ -816,18 +880,44 @@ const DAYS_OF_WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'f
 export function toggleHomeSection(section, push = true) {
   const sections = ['calendar', 'notices', 'syllabus'];
   const panelTimetable = document.getElementById('panel-timetable');
+  const postLwd = isPostLastWorkingDay();
+  const defaultSection = postLwd ? 'notices' : 'timetable';
 
-  // If already active or explicitly timetable, toggle off -> back to timetable
-  if (currentHomeSection === section || section === 'timetable') {
-    const wasOther = currentHomeSection !== 'timetable';
-    currentHomeSection = 'timetable';
-    sections.forEach(s => {
-      const btn = document.getElementById(`btn-toggle-${s}`);
-      if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-selected', 'false'); btn.blur(); }
-      document.getElementById(`panel-${s}`)?.classList.remove('active');
-    });
-    panelTimetable?.classList.add('active');
-    resetTtToToday();
+  syncTimetableVisibility(postLwd);
+
+  // Never allow switching to timetable once past last working day
+  const targetSection = (!section || section === 'default' || (postLwd && section === 'timetable'))
+    ? defaultSection
+    : section;
+
+  // If already active or explicitly returning to default section, toggle back to default
+  if (currentHomeSection === targetSection || targetSection === defaultSection) {
+    const wasOther = currentHomeSection !== defaultSection;
+    currentHomeSection = defaultSection;
+
+    if (postLwd) {
+      panelTimetable?.classList.remove('active');
+      sections.forEach(s => {
+        const isActive = s === 'notices';
+        const btn = document.getElementById(`btn-toggle-${s}`);
+        if (btn) {
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          if (!isActive) btn.blur();
+        }
+        document.getElementById(`panel-${s}`)?.classList.toggle('active', isActive);
+      });
+      if (!noticesLoaded) fetchNotices(false);
+    } else {
+      sections.forEach(s => {
+        const btn = document.getElementById(`btn-toggle-${s}`);
+        if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-selected', 'false'); btn.blur(); }
+        document.getElementById(`panel-${s}`)?.classList.remove('active');
+      });
+      panelTimetable?.classList.add('active');
+      resetTtToToday();
+    }
+
     if (push && wasOther && history.state?.modal === 'home-section') {
       history.back();
     }
@@ -835,25 +925,25 @@ export function toggleHomeSection(section, push = true) {
   }
 
   // Activate selected section
-  currentHomeSection = section;
+  currentHomeSection = targetSection;
   if (push && history.state?.modal !== 'home-section') {
-    history.pushState({ modal: 'home-section', section, route: 'dashboard' }, '', window.location.href);
+    history.pushState({ modal: 'home-section', section: targetSection, route: 'dashboard' }, '', window.location.href);
   }
   panelTimetable?.classList.remove('active');
   sections.forEach(s => {
     const btn = document.getElementById(`btn-toggle-${s}`);
-    const isActive = s === section;
+    const isActive = s === targetSection;
     btn?.classList.toggle('active', isActive);
     btn?.setAttribute('aria-selected', isActive ? 'true' : 'false');
     document.getElementById(`panel-${s}`)?.classList.toggle('active', isActive);
   });
 
-  if (section === 'calendar') {
+  if (targetSection === 'calendar') {
     initAcademicCalendar();
     requestAnimationFrame(() => updateCalendarLayout());
-  } else if (section === 'notices') {
+  } else if (targetSection === 'notices') {
     if (!noticesLoaded) fetchNotices(false);
-  } else if (section === 'syllabus') {
+  } else if (targetSection === 'syllabus') {
     fetchDepartmentData(false);
   }
 }
@@ -1161,6 +1251,11 @@ async function fetchAndApplyTimetable(params, { forceRefresh = false } = {}) {
 }
 
 export async function initTimetable() {
+  if (isPostLastWorkingDay()) {
+    syncTimetableVisibility(true);
+    return;
+  }
+
   const heading = document.getElementById('tt-day-heading');
   if (heading) heading.textContent = "Schedule";
 
@@ -1192,6 +1287,11 @@ export async function initTimetable() {
 }
 
 export async function refreshTimetable(force = true) {
+  if (isPostLastWorkingDay()) {
+    syncTimetableVisibility(true);
+    return;
+  }
+
   const icon = document.getElementById('tt-refresh-icon');
   const btn = document.getElementById('btn-tt-refresh');
   if (icon) icon.classList.add('spin');
@@ -1607,6 +1707,8 @@ function showEmptyTimetable() {
 }
 
 export function openTtUploadModal(mode = 'upload', push = true) {
+  if (isPostLastWorkingDay()) return;
+
   if (currentTimetableIsPending) {
     showAppNoticeToast(
       'Submission Already Pending',
@@ -2132,6 +2234,8 @@ if (typeof window !== 'undefined') {
   window.closeCalSemDropdown = closeCalSemDropdown;
   window.pickCalSem = pickCalSem;
   window.toggleHomeSection = toggleHomeSection;
+  window.getDefaultHomeSection = getDefaultHomeSection;
+  window.isPostLastWorkingDay = isPostLastWorkingDay;
   window.selectTtDay = selectTtDay;
   window.initTimetable = initTimetable;
   window.refreshTimetable = refreshTimetable;
@@ -2147,7 +2251,7 @@ if (typeof window !== 'undefined') {
 
   // Listen for course registrations updated by attendance tab
   window.addEventListener('nie_courses_updated', () => {
-    if (currentTimetableData) {
+    if (currentTimetableData && !isPostLastWorkingDay()) {
       renderTodaySchedule(currentTimetableData, currentTtDay);
     }
   });

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'student-hub-spa-';
-const CACHE_NAME = CACHE_PREFIX + 'v43';
+const CACHE_NAME = CACHE_PREFIX + 'v50';
 const PRECACHE = [
   './',
   './index.html',

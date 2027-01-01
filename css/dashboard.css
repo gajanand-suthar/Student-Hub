@@ -707,6 +707,10 @@
   border-color: #3b82f6;
 }
 
+.ht-download-btn[hidden] {
+  display: none !important;
+}
+
 [data-theme=dark] .ht-download-btn:not(.ht-survey-req):hover:not(:disabled) {
   background: rgba(59, 130, 246, 0.16);
 }

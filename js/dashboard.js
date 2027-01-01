@@ -19,7 +19,7 @@ let obListenersAttached = false;
 
 // ── Academic Events Database (Client-Side Static) ──
 const ACADEMIC_EVENTS = [
-  // Sem III, V, VII Events
+  // Sem III, V, VII Events (Odd Sem 2026-27)
   { startDate: '2026-08-10', endDate: '2026-08-11', title: 'Course Registration (Physical)', sems: ['III', 'V', 'VII'], isExam: false },
   { startDate: '2026-08-10', endDate: '2026-08-14', title: 'Placement Activity for V semester students', sems: ['V'], isExam: false },
   { startDate: '2026-08-10', endDate: '2026-08-10', title: 'Commencement of classes for III & VII semester students', sems: ['III', 'VII'], isExam: false },
@@ -70,7 +70,63 @@ const ACADEMIC_EVENTS = [
   { startDate: '2027-01-09', endDate: '2027-01-09', title: 'Last working day', sems: ['I'], isExam: false },
   { startDate: '2027-01-11', endDate: '2027-01-16', title: 'Semester End Test for Laboratory (SET)', sems: ['I'], isExam: true },
   { startDate: '2027-01-19', endDate: '2027-01-19', title: 'Commencement of Semester End Exam (SEE)', sems: ['I'], isExam: true },
-  { startDate: '2027-02-08', endDate: '2027-02-08', title: 'Commencement of Even Semester 2026–27', sems: ['I'], isExam: false }
+  { startDate: '2027-02-08', endDate: '2027-02-08', title: 'Commencement of Even Semester 2026–27', sems: ['I'], isExam: false },
+
+  // Shared Even Sem 2026-27 Event (VI & VIII)
+  { startDate: '2027-04-05', endDate: '2027-04-06', title: 'TechNIEks (Tentative)', sems: ['VI', 'VIII'], isExam: false },
+
+  // Sem VI Events (Even Semester 2026-27 Tentative)
+  { startDate: '2027-01-18', endDate: '2027-01-19', title: 'Course Registration (Physical)', sems: ['VI'], isExam: false },
+  { startDate: '2027-01-18', endDate: '2027-01-18', title: 'Commencement of Term', sems: ['VI'], isExam: false },
+  { startDate: '2027-01-18', endDate: '2027-01-19', title: 'Proctorship 1', sems: ['VI'], isExam: false },
+  { startDate: '2027-01-20', endDate: '2027-01-21', title: 'Course registration with late fee', sems: ['VI'], isExam: false },
+  { startDate: '2027-01-30', endDate: '2027-01-30', title: 'Last date to add/drop courses', sems: ['VI'], isExam: false },
+  { startDate: '2027-03-15', endDate: '2027-03-17', title: 'Test 1', sems: ['VI'], isExam: true },
+  { startDate: '2027-03-24', endDate: '2027-03-24', title: 'Announcement of marks of Test 1', sems: ['VI'], isExam: false },
+  { startDate: '2027-03-24', endDate: '2027-03-25', title: 'Proctorship 2', sems: ['VI'], isExam: false },
+  { startDate: '2027-03-24', endDate: '2027-03-26', title: 'Review of Activity Points', sems: ['VI'], isExam: false },
+  { startDate: '2027-03-29', endDate: '2027-03-31', title: 'Class Committee Meeting', sems: ['VI'], isExam: false },
+  { startDate: '2027-04-26', endDate: '2027-04-28', title: 'Test 2', sems: ['VI'], isExam: true },
+  { startDate: '2027-04-29', endDate: '2027-05-03', title: 'Quiz', sems: ['VI'], isExam: true },
+  { startDate: '2027-05-04', endDate: '2027-05-07', title: 'Test for Laboratory courses (as applicable)', sems: ['VI'], isExam: true },
+  { startDate: '2027-05-07', endDate: '2027-05-07', title: 'Announcement of marks of Test 2', sems: ['VI'], isExam: false },
+  { startDate: '2027-05-07', endDate: '2027-05-08', title: 'Proctorship 3', sems: ['VI'], isExam: false },
+  { startDate: '2027-05-08', endDate: '2027-05-08', title: 'Announcement of CIE', sems: ['VI'], isExam: false },
+  { startDate: '2027-05-08', endDate: '2027-05-08', title: 'Last working day', sems: ['VI'], isExam: false },
+  { startDate: '2027-05-10', endDate: '2027-05-14', title: 'Semester End Test for laboratories', sems: ['VI'], isExam: true },
+  { startDate: '2027-05-18', endDate: '2027-05-18', title: 'Commencement of Semester End Exam (SEE)', sems: ['VI'], isExam: true },
+  { startDate: '2027-06-09', endDate: '2027-06-09', title: 'Announcement of SEE Result and Paper seeing', sems: ['VI'], isExam: false },
+  { startDate: '2027-06-10', endDate: '2027-06-14', title: 'Registration for Summer Semester / Makeup Examination', sems: ['VI'], isExam: false },
+  { startDate: '2027-06-10', endDate: '2027-07-14', title: 'Summer Semester Classes', sems: ['VI'], isExam: false },
+  { startDate: '2027-07-19', endDate: '2027-07-19', title: 'Summer Semester / Makeup Examination', sems: ['VI'], isExam: true },
+  { startDate: '2027-08-02', endDate: '2027-08-02', title: 'Announcement of SEE Result of Summer Semester / Makeup Examination', sems: ['VI'], isExam: false },
+
+  // Sem VIII Events (Revised Even Semester 2026-27 Tentative)
+  { startDate: '2026-12-31', endDate: '2027-01-04', title: 'Course Registration (Physical)', sems: ['VIII'], isExam: false },
+  { startDate: '2026-12-31', endDate: '2026-12-31', title: 'Commencement of Term', sems: ['VIII'], isExam: false },
+  { startDate: '2026-12-31', endDate: '2027-01-04', title: 'Proctorship 1', sems: ['VIII'], isExam: false },
+  { startDate: '2027-01-05', endDate: '2027-01-06', title: 'Course registration with late fee', sems: ['VIII'], isExam: false },
+  { startDate: '2027-02-15', endDate: '2027-02-17', title: 'Test 1 (Even Semester Backlog courses)', sems: ['VIII'], isExam: true },
+  { startDate: '2027-02-18', endDate: '2027-02-20', title: 'Activity Points – Review 1', sems: ['VIII'], isExam: false },
+  { startDate: '2027-02-24', endDate: '2027-02-24', title: 'Announcement of marks of Test 1 (Even Semester Backlog courses)', sems: ['VIII'], isExam: false },
+  { startDate: '2027-02-24', endDate: '2027-02-25', title: 'Proctorship 2', sems: ['VIII'], isExam: false },
+  { startDate: '2027-03-04', endDate: '2027-03-06', title: 'Internship Review – Evaluation 1', sems: ['VIII'], isExam: false },
+  { startDate: '2027-03-31', endDate: '2027-04-02', title: 'Test 2 (Even Semester Backlog courses)', sems: ['VIII'], isExam: true },
+  { startDate: '2027-04-08', endDate: '2027-04-10', title: 'Internship Review – Evaluation 2', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-12', endDate: '2027-04-14', title: 'Finalization of Activity Points', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-12', endDate: '2027-04-16', title: 'Test for Laboratory courses (Even Semester Backlog courses)', sems: ['VIII'], isExam: true },
+  { startDate: '2027-04-13', endDate: '2027-04-13', title: 'Announcement of marks of Test 2 (Even Semester Backlog courses)', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-16', endDate: '2027-04-16', title: 'Announcement of CIE for Even Semester Backlog courses', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-16', endDate: '2027-04-17', title: 'Proctorship 3', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-17', endDate: '2027-04-17', title: 'Last working day', sems: ['VIII'], isExam: false },
+  { startDate: '2027-04-19', endDate: '2027-04-23', title: 'Internship Final Evaluation / Semester End Test for laboratories (Even Semester Backlog courses)', sems: ['VIII'], isExam: true },
+  { startDate: '2027-04-26', endDate: '2027-04-26', title: 'Semester End Examination (Even semester Backlog courses)', sems: ['VIII'], isExam: true },
+  { startDate: '2027-04-29', endDate: '2027-04-29', title: 'Announcement of SEE Result of VIII semester', sems: ['VIII'], isExam: false },
+  { startDate: '2027-05-12', endDate: '2027-05-12', title: 'Announcement of SEE Result (Even semester backlog courses)', sems: ['VIII'], isExam: false },
+  { startDate: '2027-05-21', endDate: '2027-05-24', title: 'Course Registration of Makeup / Supplementary Examination / Summer Term / Semester', sems: ['VIII'], isExam: false },
+  { startDate: '2027-05-21', endDate: '2027-07-14', title: 'Makeup / Supplementary / Summer Term / Semester Classes', sems: ['VIII'], isExam: false },
+  { startDate: '2027-07-19', endDate: '2027-07-19', title: 'Makeup / Supplementary / Summer Term / Semester Examination', sems: ['VIII'], isExam: true },
+  { startDate: '2027-08-02', endDate: '2027-08-02', title: 'Announcement of SEE Result of Makeup / Supplementary Examination / Summer Term / Semester', sems: ['VIII'], isExam: false }
 ];
 
 ACADEMIC_EVENTS.sort((a, b) => a.startDate.localeCompare(b.startDate));
@@ -89,20 +145,36 @@ const HOLIDAYS_LIST = [
   { date: '2026-11-10', title: 'Balipadyami', day: 'Tuesday', sems: ['I', 'III', 'V', 'VII'] },
   { date: '2026-11-27', title: 'Kanakadasa Jayanthi', day: 'Friday', sems: ['I', 'III', 'V', 'VII'] },
   { date: '2026-12-25', title: 'Christmas', day: 'Friday', sems: ['I', 'III', 'V', 'VII'] },
-  { date: '2027-01-15', title: 'Makara Sankranti', day: 'Friday', sems: ['I', 'III', 'V', 'VII'] },
-  { date: '2027-01-26', title: 'Republic Day', day: 'Tuesday', sems: ['I', 'III', 'V', 'VII'] }
+  { date: '2027-01-15', title: 'Makara Sankranti', day: 'Friday', sems: ['I', 'III', 'V', 'VI', 'VII', 'VIII'] },
+  { date: '2027-01-26', title: 'Republic Day', day: 'Tuesday', sems: ['I', 'III', 'V', 'VI', 'VII', 'VIII'] },
+  { date: '2027-03-06', title: 'Maha Shivratri', day: 'Saturday', sems: ['VI', 'VIII'] },
+  { date: '2027-03-10', title: 'Ramzan', day: 'Wednesday', sems: ['VI', 'VIII'] },
+  { date: '2027-03-26', title: 'Good Friday', day: 'Friday', sems: ['VI', 'VIII'] },
+  { date: '2027-04-07', title: 'Chandramana Ugadi', day: 'Wednesday', sems: ['VI', 'VIII'] },
+  { date: '2027-04-14', title: 'Dr. Ambedkar Jayanti', day: 'Wednesday', sems: ['VI', 'VIII'] },
+  { date: '2027-04-18', title: 'Mahaveer Jayanti', day: 'Sunday', sems: ['VI', 'VIII'] },
+  { date: '2027-05-01', title: 'May Day', day: 'Saturday', sems: ['VI', 'VIII'] },
+  { date: '2027-05-09', title: 'Basava Jayanti', day: 'Sunday', sems: ['VI', 'VIII'] },
+  { date: '2027-05-17', title: 'Bakrid', day: 'Monday', sems: ['VI', 'VIII'] },
+  { date: '2027-06-16', title: 'Muharram', day: 'Wednesday', sems: ['VI', 'VIII'] }
 ];
 
 HOLIDAYS_LIST.sort((a, b) => a.date.localeCompare(b.date));
 
 const CAL_MONTHS = [
-  { year: 2026, month: 7, label: 'Aug' },
-  { year: 2026, month: 8, label: 'Sep' },
-  { year: 2026, month: 9, label: 'Oct' },
-  { year: 2026, month: 10, label: 'Nov' },
-  { year: 2026, month: 11, label: 'Dec' },
-  { year: 2027, month: 0, label: 'Jan' },
-  { year: 2027, month: 1, label: 'Feb' }
+  { year: 2026, month: 7, label: 'Aug 26' },
+  { year: 2026, month: 8, label: 'Sep 26' },
+  { year: 2026, month: 9, label: 'Oct 26' },
+  { year: 2026, month: 10, label: 'Nov 26' },
+  { year: 2026, month: 11, label: 'Dec 26' },
+  { year: 2027, month: 0, label: 'Jan 27' },
+  { year: 2027, month: 1, label: 'Feb 27' },
+  { year: 2027, month: 2, label: 'Mar 27' },
+  { year: 2027, month: 3, label: 'Apr 27' },
+  { year: 2027, month: 4, label: 'May 27' },
+  { year: 2027, month: 5, label: 'Jun 27' },
+  { year: 2027, month: 6, label: 'Jul 27' },
+  { year: 2027, month: 7, label: 'Aug 27' }
 ];
 
 let currentCalMonthIdx = 0;
@@ -113,6 +185,8 @@ function resolveStudentCalSem() {
   const user = loadUser() || {};
   const mapSemNum = num => {
     if (num <= 1) return 'I';
+    if (num === 6) return 'VI';
+    if (num === 8) return 'VIII';
     if (num <= 3) return 'III';
     if (num <= 5) return 'V';
     return 'VII';

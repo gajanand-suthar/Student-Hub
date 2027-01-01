@@ -179,7 +179,9 @@
                       <button type="button" class="sem-option" onclick="pickCalSem('I')">Sem I</button>
                       <button type="button" class="sem-option" onclick="pickCalSem('III')">Sem III</button>
                       <button type="button" class="sem-option" onclick="pickCalSem('V')">Sem V</button>
+                      <button type="button" class="sem-option" onclick="pickCalSem('VI')">Sem VI</button>
                       <button type="button" class="sem-option" onclick="pickCalSem('VII')">Sem VII</button>
+                      <button type="button" class="sem-option" onclick="pickCalSem('VIII')">Sem VIII</button>
                     </div>
                   </div>
                 </div>
@@ -304,8 +306,8 @@
         </button>
       </div>
 
-      <!-- Hall Ticket Download Button -->
-      <button type="button" class="ht-download-btn" id="download-ht-btn" onclick="downloadHallTicket()">
+      <!-- Hall Ticket Download Button (hidden for now) -->
+      <button type="button" class="ht-download-btn" id="download-ht-btn" onclick="downloadHallTicket()" hidden style="display: none;">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="7 10 12 15 17 10"/>
@@ -844,6 +846,16 @@
   </a>
 </div>
 
+<!-- Floating PWA Install Button (auto-hidden when running as installed app) -->
+<button type="button" class="pwa-fab" id="pwa-fab" onclick="triggerPwaInstall()" aria-label="Install Student Hub" title="Install Student Hub" hidden style="display: none;">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+    <polyline points="7 10 12 15 17 10"/>
+    <line x1="12" y1="15" x2="12" y2="3"/>
+  </svg>
+  <span class="pwa-fab-label">Install</span>
+</button>
+
 
 <!-- Share Notes Modal -->
 <div id="share-notes-modal" class="modal-overlay" onclick="if(event.target===this)closeShareNotesModal()">
@@ -896,7 +908,7 @@
 </div>
 
 <!-- PWA Install Popup -->
-<div id="pwa-modal">
+<div id="pwa-modal" onclick="if(event.target===this)closePwaModal()">
   <div class="pwa-card">
     <div class="pwa-app-icon">
       <svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 512 512" style="width:72px;height:72px;display:block;">
@@ -911,18 +923,92 @@
     </div>
     <div class="pwa-title" id="pwa-title">Install Student Hub</div>
     <div class="pwa-sub" id="pwa-sub-text">Add to your home screen for instant access.</div>
-    <div id="pwa-ios-guide" style="display: none; text-align: left; background: var(--bg); padding: 12px 14px; border-radius: 12px; margin-bottom: 18px; font-size: 0.82rem; line-height: 1.6; border: 1px solid var(--border);">
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-        <span style="font-weight: 700; color: var(--accent); width: 20px; height: 20px; border-radius: 50%; background: rgba(37,99,235,0.12); display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; flex-shrink: 0;">1</span>
+    <div id="pwa-ios-guide" class="pwa-guide-box" style="display: none;">
+      <div class="pwa-ios-anim" id="pwa-ios-anim" data-step="1" aria-hidden="true">
+        <div class="pwa-anim-stage">
+          <!-- Frame 1: Safari bottom bar with Share icon -->
+          <div class="pwa-anim-frame pwa-anim-f1">
+            <div class="pwa-mock-page">
+              <div class="pwa-mock-bar short"></div>
+              <div class="pwa-mock-bar"></div>
+            </div>
+            <div class="pwa-mock-toolbar">
+              <span class="pwa-mock-ic">‹</span>
+              <span class="pwa-mock-ic">›</span>
+              <span class="pwa-mock-share pwa-mock-pulse">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                <span class="pwa-tap-ring"></span>
+              </span>
+              <span class="pwa-mock-ic">⊞</span>
+              <span class="pwa-mock-ic">⧉</span>
+            </div>
+          </div>
+          <!-- Frame 2: Share sheet Add to Home Screen row -->
+          <div class="pwa-anim-frame pwa-anim-f2">
+            <div class="pwa-mock-sheet">
+              <div class="pwa-mock-row muted">Copy Link</div>
+              <div class="pwa-mock-row active">
+                <span>Add to Home Screen</span>
+                <span class="pwa-mock-plus">
+                  +
+                  <span class="pwa-tap-ring"></span>
+                </span>
+              </div>
+              <div class="pwa-mock-row muted">Add Bookmark</div>
+            </div>
+          </div>
+          <!-- Frame 3: Confirm Add in top-right -->
+          <div class="pwa-anim-frame pwa-anim-f3">
+            <div class="pwa-mock-dialog">
+              <div class="pwa-mock-dialog-head">
+                <span class="muted">Cancel</span>
+                <strong>Add to Home</strong>
+                <span class="pwa-mock-add">
+                  Add
+                  <span class="pwa-tap-ring"></span>
+                </span>
+              </div>
+              <div class="pwa-mock-dialog-body">
+                <div class="pwa-mock-mini-icon"></div>
+                <div class="pwa-mock-dialog-meta">
+                  <div class="pwa-mock-dialog-name">Student Hub</div>
+                  <div class="pwa-mock-dialog-url">student-hub</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pwa-anim-dots" role="tablist" aria-label="Install steps">
+          <button type="button" class="pwa-anim-dot active" data-step="1" onclick="selectPwaIosStep(1)">1</button>
+          <button type="button" class="pwa-anim-dot" data-step="2" onclick="selectPwaIosStep(2)">2</button>
+          <button type="button" class="pwa-anim-dot" data-step="3" onclick="selectPwaIosStep(3)">3</button>
+        </div>
+      </div>
+      <div class="pwa-step-row" data-step="1" onclick="selectPwaIosStep(1)">
+        <span class="pwa-step-num">1</span>
         <span>Tap the <strong>Share</strong> button in Safari (<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1px;"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>)</span>
       </div>
-      <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-        <span style="font-weight: 700; color: var(--accent); width: 20px; height: 20px; border-radius: 50%; background: rgba(37,99,235,0.12); display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; flex-shrink: 0;">2</span>
+      <div class="pwa-step-row" data-step="2" onclick="selectPwaIosStep(2)">
+        <span class="pwa-step-num">2</span>
         <span>Scroll down &amp; tap <strong>&quot;Add to Home Screen&quot;</strong></span>
       </div>
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <span style="font-weight: 700; color: var(--accent); width: 20px; height: 20px; border-radius: 50%; background: rgba(37,99,235,0.12); display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; flex-shrink: 0;">3</span>
+      <div class="pwa-step-row" data-step="3" onclick="selectPwaIosStep(3)">
+        <span class="pwa-step-num">3</span>
         <span>Tap <strong>Add</strong> in the top right</span>
+      </div>
+    </div>
+    <div id="pwa-android-guide" class="pwa-guide-box" style="display: none;">
+      <div class="pwa-step-row">
+        <span class="pwa-step-num">1</span>
+        <span>Tap the browser menu button (<strong>⋮</strong>)</span>
+      </div>
+      <div class="pwa-step-row">
+        <span class="pwa-step-num">2</span>
+        <span>Tap <strong>&quot;Install app&quot;</strong> or <strong>&quot;Add to Home screen&quot;</strong></span>
+      </div>
+      <div class="pwa-step-row">
+        <span class="pwa-step-num">3</span>
+        <span>Confirm by tapping <strong>Install</strong></span>
       </div>
     </div>
     <button class="pwa-install-btn" id="pwa-install-btn">Install</button>

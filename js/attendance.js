@@ -312,9 +312,13 @@ export function renderStudentView(data, options = {}) {
         const safeName = escHtml(s.name);
         const safeCode = escHtml(s.code);
         const params = cieLinks[s.code] || {};
+        const creditText = getCourseCreditLabel(s.code);
         return `
           <div class="cr" data-code="${safeCode}" data-name="${safeName}" data-pct="${s.pct}" data-courseid="${escHtml(params.courseId || '')}" data-secid="${escHtml(params.secId || '')}" data-semid="${escHtml(params.semId || '')}" onclick="showAttendanceDetail('${safeCode}')">
-            <div class="cr-label"><span class="cr-name">${safeName}</span></div>
+            <div class="cr-label">
+              <span class="cr-name">${safeName}</span>
+              <span class="cr-credits">${creditText ? escHtml(creditText) : ''}</span>
+            </div>
             <div class="cr-track">
               <div class="cr-fill" style="width:${Math.max(s.pct, 2)}%; background:${barColor}"></div>
               <div class="cr-mark" style="left:75%"></div>
@@ -340,10 +344,14 @@ export function renderStudentView(data, options = {}) {
       .map(subject => {
         const params = cieLinks[subject.code] || {};
         const scoreLabel = subject.marks > 0 ? String(subject.marks) : '—';
+        const cieCreditText = getCourseCreditLabel(subject.code);
         return `
           <details class="bd-item" data-code="${escHtml(subject.code)}" data-courseid="${escHtml(params.courseId || '')}" data-secid="${escHtml(params.secId || '')}" data-semid="${escHtml(params.semId || '')}" ontoggle="onCieItemToggle(this)">
             <summary>
-              <div class="bd-left"><span class="bd-name">${escHtml(subject.name)}</span></div>
+              <div class="bd-left">
+                <span class="bd-name">${escHtml(subject.name)}</span>
+                <span class="bd-credits">${cieCreditText ? escHtml(cieCreditText) : ''}</span>
+              </div>
               <div class="bd-right">
                 <span class="bd-pill bd-pill-main">${escHtml(scoreLabel)}</span>
                 <span class="bd-chevron">›</span>
@@ -357,6 +365,8 @@ export function renderStudentView(data, options = {}) {
 
   const cieContainer = document.getElementById('cie-accordion-container');
   if (cieContainer) cieContainer.innerHTML = cieHtml;
+
+  syncAttendanceCredits(data, { isStale });
 
   // Restore cached SGPA data if present in session storage
   if (!currentSgpaData) {
@@ -929,6 +939,257 @@ export function refreshData() {
   return fetchAttendanceData();
 }
 
+// ═══════════════════════════════════════════════════════════════
+//   Course Credits Cache (USN-scoped, fetch once per subject set)
+// ═══════════════════════════════════════════════════════════════
+const COURSE_CREDITS_CACHE_KEY = 'nie_course_credits_v1';
+const COURSE_CREDITS_SESSION_KEY = 'student_credits_cache';
+
+let portalCreditsData = null; // { courses, creditsMap, checkedCodes, totalCredits, approved, approvalMessage }
+let portalCreditsStatus = 'idle'; // 'idle' | 'loading' | 'live' | 'cached' | 'error'
+let portalCreditsPromise = null;
+
+function readJsonStore(storage, key, fallback = {}) {
+  try {
+    const parsed = JSON.parse(storage.getItem(key) || 'null');
+    return parsed && typeof parsed === 'object' ? parsed : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function writeJsonStore(storage, key, val) {
+  try {
+    storage.setItem(key, JSON.stringify(val));
+  } catch (e) {}
+}
+
+function normalizeCourseCode(code) {
+  return String(code || '').replace(/\s+/g, '').toUpperCase();
+}
+
+function getCreditsCacheUsn(studentData = null) {
+  return String(studentData?.usn || currentStudentData?.usn || loadCreds()?.usn || '').trim().toUpperCase();
+}
+
+function getDashboardSubjectCodes(studentData = null) {
+  const src = studentData || currentStudentData || {};
+  const set = new Set();
+  [src.attendance, src.cie].forEach(list => {
+    if (!Array.isArray(list)) return;
+    list.forEach(item => {
+      const code = normalizeCourseCode(item?.code);
+      if (code) set.add(code);
+    });
+  });
+  return Array.from(set);
+}
+
+function mergeCreditRecords(base, incoming, checkedCodes = []) {
+  const creditsMap = {};
+  const courseByCode = new Map();
+  const checkedSet = new Set();
+
+  [base, incoming].forEach(rec => {
+    if (!rec || typeof rec !== 'object') return;
+    Object.entries(rec.creditsMap || {}).forEach(([rawCode, val]) => {
+      const code = normalizeCourseCode(rawCode);
+      const num = Number(val);
+      if (code && !Number.isNaN(num)) {
+        creditsMap[code] = num;
+        checkedSet.add(code);
+      }
+    });
+    (Array.isArray(rec.courses) ? rec.courses : []).forEach(c => {
+      const code = normalizeCourseCode(c?.code);
+      if (!code) return;
+      courseByCode.set(code, { ...c, code });
+      const cr = Number(c?.credits);
+      if (creditsMap[code] === undefined && !Number.isNaN(cr)) {
+        creditsMap[code] = cr;
+      }
+      checkedSet.add(code);
+    });
+    (Array.isArray(rec.checkedCodes) ? rec.checkedCodes : []).forEach(rawCode => {
+      const code = normalizeCourseCode(rawCode);
+      if (code) checkedSet.add(code);
+    });
+  });
+
+  (Array.isArray(checkedCodes) ? checkedCodes : []).forEach(rawCode => {
+    const code = normalizeCourseCode(rawCode);
+    if (code) checkedSet.add(code);
+  });
+
+  const courses = Array.from(courseByCode.values());
+  const totalCredits = incoming && typeof incoming.totalCredits === 'number'
+    ? incoming.totalCredits
+    : (base && typeof base.totalCredits === 'number' ? base.totalCredits : 0);
+
+  return {
+    courses,
+    creditsMap,
+    checkedCodes: Array.from(checkedSet),
+    totalCredits,
+    approved: incoming?.approved ?? base?.approved ?? false,
+    approvalMessage: incoming?.approvalMessage ?? base?.approvalMessage ?? ''
+  };
+}
+
+function loadSavedPortalCredits(studentData = null) {
+  const usn = getCreditsCacheUsn(studentData);
+  if (!usn) return null;
+
+  try {
+    const all = readJsonStore(localStorage, COURSE_CREDITS_CACHE_KEY, {});
+    const direct = all[usn];
+    if (direct && direct.data?.creditsMap) {
+      return { data: mergeCreditRecords(null, direct.data), source: 'cached' };
+    }
+
+    // Migrate legacy ${usn}_${sem} cache keys into a single USN-scoped entry
+    const legacyPrefix = `${usn}_`;
+    let merged = null;
+    Object.keys(all).forEach(key => {
+      if (key.startsWith(legacyPrefix) && all[key]?.data?.creditsMap) {
+        merged = mergeCreditRecords(merged, all[key].data);
+      }
+    });
+    if (merged && Object.keys(merged.creditsMap).length > 0) {
+      all[usn] = { data: merged, savedAt: Date.now() };
+      writeJsonStore(localStorage, COURSE_CREDITS_CACHE_KEY, all);
+      return { data: merged, source: 'cached' };
+    }
+  } catch (e) {}
+  return null;
+}
+
+function persistPortalCredits(data, studentData = null) {
+  const usn = getCreditsCacheUsn(studentData);
+  if (!usn || !data) return;
+  const all = readJsonStore(localStorage, COURSE_CREDITS_CACHE_KEY, {});
+  all[usn] = { data, savedAt: Date.now() };
+  writeJsonStore(localStorage, COURSE_CREDITS_CACHE_KEY, all);
+  writeJsonStore(sessionStorage, COURSE_CREDITS_SESSION_KEY, { usn, data });
+}
+
+function getMissingCreditCodes(subjectCodes, cacheData) {
+  if (!Array.isArray(subjectCodes) || !subjectCodes.length) return [];
+  if (!cacheData || !cacheData.creditsMap) return subjectCodes;
+  const checkedSet = new Set(
+    (Array.isArray(cacheData.checkedCodes) ? cacheData.checkedCodes : []).map(normalizeCourseCode)
+  );
+  return subjectCodes.filter(code => {
+    const norm = normalizeCourseCode(code);
+    return norm && cacheData.creditsMap[norm] === undefined && !checkedSet.has(norm);
+  });
+}
+
+function fmtCredits(val) {
+  const n = Number(val) || 0;
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+function getCourseCreditValue(code) {
+  const norm = normalizeCourseCode(code);
+  if (!norm || !portalCreditsData?.creditsMap) return null;
+  const val = portalCreditsData.creditsMap[norm];
+  if (val === undefined || val === null) return null;
+  const num = Number(val);
+  return Number.isNaN(num) ? null : num;
+}
+
+function getCourseCreditLabel(code) {
+  const cr = getCourseCreditValue(code);
+  if (cr === null) return '';
+  return `${fmtCredits(cr)} cr`;
+}
+
+function updateAttendanceCreditsUI() {
+  document.querySelectorAll('#att-rows-container .cr').forEach(row => {
+    const code = row.dataset.code || '';
+    const crEl = row.querySelector('.cr-credits');
+    if (crEl) crEl.textContent = getCourseCreditLabel(code);
+  });
+  document.querySelectorAll('#cie-accordion-container .bd-item').forEach(item => {
+    const code = item.dataset.code || '';
+    const crEl = item.querySelector('.bd-credits');
+    if (crEl) crEl.textContent = getCourseCreditLabel(code);
+  });
+}
+
+function ensurePortalCreditsLoaded(studentData = null) {
+  const cached = loadSavedPortalCredits(studentData);
+  if (cached) {
+    portalCreditsData = portalCreditsData
+      ? mergeCreditRecords(cached.data, portalCreditsData)
+      : cached.data;
+    if (portalCreditsStatus === 'idle') {
+      portalCreditsStatus = cached.source;
+    }
+  }
+  return portalCreditsData;
+}
+
+function syncAttendanceCredits(studentData, { isStale = false } = {}) {
+  ensurePortalCreditsLoaded(studentData);
+  updateAttendanceCreditsUI();
+
+  if (isStale) return;
+
+  const codes = getDashboardSubjectCodes(studentData);
+  const missing = getMissingCreditCodes(codes, portalCreditsData);
+  if (missing.length > 0) {
+    fetchPortalCredits(false);
+  }
+}
+
+export async function fetchPortalCredits(force = false) {
+  if (portalCreditsPromise) return portalCreditsPromise;
+  const studentSnapshot = currentStudentData;
+  const codes = getDashboardSubjectCodes(studentSnapshot);
+
+  if (!force) {
+    ensurePortalCreditsLoaded(studentSnapshot);
+    const missing = getMissingCreditCodes(codes, portalCreditsData);
+    if (portalCreditsData && missing.length === 0) {
+      updateAttendanceCreditsUI();
+      return portalCreditsData;
+    }
+  }
+
+  const cookies = studentSnapshot?.cookies || (await api.ensurePortalCookies());
+  if (!cookies) {
+    portalCreditsStatus = portalCreditsData ? 'cached' : 'error';
+    return null;
+  }
+
+  const sem = currentExplicitSem || studentSnapshot?.sem;
+  portalCreditsStatus = 'loading';
+
+  portalCreditsPromise = (async () => {
+    try {
+      const data = await api.getCourseCredits({ cookies, sem });
+      if (data && data.creditsMap && Object.keys(data.creditsMap).length > 0) {
+        const merged = mergeCreditRecords(portalCreditsData, data, codes);
+        portalCreditsData = merged;
+        portalCreditsStatus = 'live';
+        persistPortalCredits(merged, studentSnapshot);
+      } else {
+        portalCreditsStatus = portalCreditsData ? 'cached' : 'error';
+      }
+    } catch (e) {
+      portalCreditsStatus = portalCreditsData ? 'cached' : 'error';
+    } finally {
+      portalCreditsPromise = null;
+      updateAttendanceCreditsUI();
+    }
+    return portalCreditsData;
+  })();
+
+  return portalCreditsPromise;
+}
+
 // Bind window helpers
 if (typeof window !== 'undefined') {
   window.switchTab = switchTab;
@@ -940,4 +1201,5 @@ if (typeof window !== 'undefined') {
   window.menuSwitchSem = menuSwitchSem;
   window.refreshData = refreshData;
   window.setAttGoalMode = setAttGoalMode;
+  window.fetchPortalCredits = fetchPortalCredits;
 }

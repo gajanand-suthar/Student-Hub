@@ -620,12 +620,193 @@ const PWA_SNOOZED_KEY = CONFIG.PWA_SNOOZED_KEY;
 const PWA_IOS_SHOWN_KEY = CONFIG.PWA_IOS_SHOWN_KEY;
 const SNOOZE_MS = 24 * 60 * 60 * 1000; // 24 hours
 let deferredPrompt = null;
+let pwaIosAnimTimer = null;
+let pwaShowTimer = null;
+
+function isPwaStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+         window.navigator.standalone === true ||
+         (typeof document !== 'undefined' && document.referrer.includes('android-app://'));
+}
+
+function isIosDevice() {
+  const ua = (navigator.userAgent || '').toLowerCase();
+  return /iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function setPwaInstallButtonsVisible(visible) {
+  const el = document.getElementById('pwa-fab');
+  if (!el) return;
+  el.hidden = !visible;
+  el.style.display = visible ? '' : 'none';
+}
+
+function stopPwaIosAnim() {
+  if (pwaIosAnimTimer) {
+    clearInterval(pwaIosAnimTimer);
+    pwaIosAnimTimer = null;
+  }
+}
+
+export function selectPwaIosStep(step, fromUser = true) {
+  const cleanStep = String(Math.max(1, Math.min(3, parseInt(step, 10) || 1)));
+  const animEl = document.getElementById('pwa-ios-anim');
+  if (animEl) animEl.setAttribute('data-step', cleanStep);
+  document.querySelectorAll('#pwa-ios-guide .pwa-anim-dot').forEach(dot => {
+    dot.classList.toggle('active', dot.getAttribute('data-step') === cleanStep);
+  });
+  document.querySelectorAll('#pwa-ios-guide .pwa-step-row[data-step]').forEach(row => {
+    row.classList.toggle('active', row.getAttribute('data-step') === cleanStep);
+  });
+  if (fromUser) {
+    stopPwaIosAnim();
+  }
+}
+
+function startPwaIosAnim() {
+  stopPwaIosAnim();
+  let step = 1;
+  selectPwaIosStep(step, false);
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+  pwaIosAnimTimer = setInterval(() => {
+    const modal = document.getElementById('pwa-modal');
+    if (!modal || !modal.classList.contains('active')) {
+      stopPwaIosAnim();
+      return;
+    }
+    step = step >= 3 ? 1 : step + 1;
+    selectPwaIosStep(step, false);
+  }, 2400);
+}
+
+export function closePwaModal() {
+  if (pwaShowTimer) {
+    clearTimeout(pwaShowTimer);
+    pwaShowTimer = null;
+  }
+  stopPwaIosAnim();
+  const modal = document.getElementById('pwa-modal');
+  if (modal) modal.classList.remove('active');
+}
+
+function configurePwaModalMode(mode) {
+  const titleEl = document.getElementById('pwa-title');
+  const subEl = document.getElementById('pwa-sub-text');
+  const iosGuide = document.getElementById('pwa-ios-guide');
+  const androidGuide = document.getElementById('pwa-android-guide');
+  const installBtn = document.getElementById('pwa-install-btn');
+  const laterBtn = document.getElementById('pwa-later-btn');
+
+  if (iosGuide) iosGuide.style.display = mode === 'ios' ? 'flex' : 'none';
+  if (androidGuide) androidGuide.style.display = mode === 'android-manual' ? 'flex' : 'none';
+  if (mode !== 'ios') stopPwaIosAnim();
+
+  if (mode === 'ios') {
+    if (titleEl) titleEl.textContent = 'Install Student Hub';
+    if (subEl) subEl.textContent = 'Install the app on your iPhone/iPad for a full-screen, app-like experience.';
+    if (installBtn) {
+      installBtn.textContent = 'Got It';
+      installBtn.onclick = () => {
+        try { localStorage.setItem(PWA_IOS_SHOWN_KEY, '1'); } catch (e) {}
+        closePwaModal();
+      };
+    }
+    if (laterBtn) {
+      laterBtn.textContent = 'Close';
+      laterBtn.onclick = () => {
+        try { localStorage.setItem(PWA_IOS_SHOWN_KEY, '1'); } catch (e) {}
+        closePwaModal();
+      };
+    }
+    selectPwaIosStep(1, false);
+  } else if (mode === 'android-manual') {
+    if (titleEl) titleEl.textContent = 'Install Student Hub';
+    if (subEl) subEl.textContent = 'Add Student Hub to your home screen from your browser menu.';
+    if (installBtn) {
+      installBtn.textContent = 'Got It';
+      installBtn.onclick = closePwaModal;
+    }
+    if (laterBtn) {
+      laterBtn.textContent = 'Close';
+      laterBtn.onclick = closePwaModal;
+    }
+  } else {
+    if (titleEl) titleEl.textContent = 'Install Student Hub';
+    if (subEl) subEl.textContent = 'Add to your home screen for instant access.';
+    if (installBtn) {
+      installBtn.textContent = 'Install';
+      installBtn.onclick = () => {
+        if (!deferredPrompt) {
+          closePwaModal();
+          return;
+        }
+        closePwaModal();
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(result => {
+          if (result && result.outcome !== 'accepted') {
+            try { localStorage.setItem(PWA_SNOOZED_KEY, Date.now().toString()); } catch (e) {}
+          }
+          deferredPrompt = null;
+        }).catch(() => {});
+      };
+    }
+    if (laterBtn) {
+      laterBtn.textContent = 'Maybe later';
+      laterBtn.onclick = () => {
+        try { localStorage.setItem(PWA_SNOOZED_KEY, Date.now().toString()); } catch (e) {}
+        closePwaModal();
+      };
+    }
+  }
+}
+
+export function triggerPwaInstall() {
+  if (isPwaStandalone()) {
+    setPwaInstallButtonsVisible(false);
+    return;
+  }
+
+  const modal = document.getElementById('pwa-modal');
+  if (pwaShowTimer) {
+    clearTimeout(pwaShowTimer);
+    pwaShowTimer = null;
+  }
+  if (isIosDevice()) {
+    configurePwaModalMode('ios');
+    if (modal) modal.classList.add('active');
+    startPwaIosAnim();
+    return;
+  }
+
+  if (deferredPrompt) {
+    closePwaModal();
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(result => {
+      if (result && result.outcome !== 'accepted') {
+        try { localStorage.setItem(PWA_SNOOZED_KEY, Date.now().toString()); } catch (e) {}
+      }
+      deferredPrompt = null;
+    }).catch(() => {});
+    return;
+  }
+
+  configurePwaModalMode('android-manual');
+  if (modal) modal.classList.add('active');
+}
 
 // Catch beforeinstallprompt as early as possible
 if (typeof window !== 'undefined') {
+  window.triggerPwaInstall = triggerPwaInstall;
+  window.selectPwaIosStep = selectPwaIosStep;
+  window.closePwaModal = closePwaModal;
+
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     deferredPrompt = e;
+    if (!isPwaStandalone()) {
+      setPwaInstallButtonsVisible(true);
+    }
     if (typeof window._triggerPwaPrompt === 'function') {
       window._triggerPwaPrompt();
     }
@@ -633,8 +814,8 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    const modal = document.getElementById('pwa-modal');
-    if (modal) modal.classList.remove('active');
+    setPwaInstallButtonsVisible(false);
+    closePwaModal();
   });
 }
 
@@ -649,108 +830,55 @@ export function registerServiceWorker() {
 export function initPwa() {
   registerServiceWorker();
 
-  // If already running standalone (installed PWA / home screen), never show popup
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
-                       window.navigator.standalone === true ||
-                       (typeof document !== 'undefined' && document.referrer.includes('android-app://'));
-  if (isStandalone) {
+  // If already running standalone (installed PWA / home screen), never show popup or install buttons
+  if (isPwaStandalone()) {
     // Apply safe-area body class for iOS standalone PWA (status bar overlap fix)
     document.body.classList.add('pwa-standalone');
+    setPwaInstallButtonsVisible(false);
     return;
   }
 
-  const ua = (navigator.userAgent || '').toLowerCase();
-  const isIos = /iphone|ipad|ipod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  setPwaInstallButtonsVisible(true);
+
+  const isIos = isIosDevice();
 
   function isSnoozed() {
     const t = parseInt(localStorage.getItem(PWA_SNOOZED_KEY) || '0', 10);
     return t > 0 && (Date.now() - t < SNOOZE_MS);
   }
 
-  function snooze() {
-    try {
-      localStorage.setItem(PWA_SNOOZED_KEY, Date.now().toString());
-    } catch (e) {}
-    hideModal();
-  }
-
-  function hideModal() {
-    const modal = document.getElementById('pwa-modal');
-    if (modal) modal.classList.remove('active');
-  }
-
-  function showModal() {
+  function showModal(onShown) {
     const modal = document.getElementById('pwa-modal');
     if (!modal) return;
-    setTimeout(() => {
+    if (pwaShowTimer) clearTimeout(pwaShowTimer);
+    pwaShowTimer = setTimeout(() => {
+      pwaShowTimer = null;
       modal.classList.add('active');
+      if (typeof onShown === 'function') onShown();
     }, 2500);
   }
 
   // --- iOS Handling ---
-  // iOS has no programmatic PWA install; show instructions once at start, and never show again.
+  // iOS has no programmatic PWA install; show instructions once at start, and never auto-show again.
   if (isIos) {
     const iosShown = localStorage.getItem(PWA_IOS_SHOWN_KEY);
     if (iosShown === '1') {
-      return; // Never show again on iOS
+      return; // User can still trigger manually from Install App button
     }
 
-    const titleEl = document.getElementById('pwa-title');
-    const subEl = document.getElementById('pwa-sub-text');
-    const iosGuide = document.getElementById('pwa-ios-guide');
-    const installBtn = document.getElementById('pwa-install-btn');
-    const laterBtn = document.getElementById('pwa-later-btn');
-
-    if (titleEl) titleEl.textContent = 'Install Student Hub';
-    if (subEl) subEl.textContent = 'Install the app on your iPhone/iPad for a full-screen, app-like experience.';
-    if (iosGuide) iosGuide.style.display = 'block';
-    if (installBtn) {
-      installBtn.textContent = 'Got It';
-      installBtn.onclick = () => {
-        try { localStorage.setItem(PWA_IOS_SHOWN_KEY, '1'); } catch (e) {}
-        hideModal();
-      };
-    }
-    if (laterBtn) {
-      laterBtn.textContent = 'Close';
-      laterBtn.onclick = () => {
-        try { localStorage.setItem(PWA_IOS_SHOWN_KEY, '1'); } catch (e) {}
-        hideModal();
-      };
-    }
-
-    showModal();
+    configurePwaModalMode('ios');
+    showModal(startPwaIosAnim);
     return;
   }
 
   // --- Desktop & Android Handling ---
-  // Show prompt with 24-hour snooze support when clicked "Maybe later"
-  const installBtn = document.getElementById('pwa-install-btn');
-  const laterBtn = document.getElementById('pwa-later-btn');
-
-  if (installBtn) {
-    installBtn.onclick = () => {
-      if (!deferredPrompt) {
-        hideModal();
-        return;
-      }
-      hideModal();
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then(result => {
-        if (result && result.outcome !== 'accepted') {
-          snooze();
-        }
-        deferredPrompt = null;
-      }).catch(() => {});
-    };
-  }
-
-  if (laterBtn) {
-    laterBtn.onclick = snooze;
-  }
+  configurePwaModalMode('native');
 
   window._triggerPwaPrompt = function() {
-    if (deferredPrompt && !isSnoozed()) showModal();
+    if (deferredPrompt && !isSnoozed()) {
+      configurePwaModalMode('native');
+      showModal();
+    }
   };
 
   window._triggerPwaPrompt();

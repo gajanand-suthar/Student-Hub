@@ -185,6 +185,21 @@ export const api = {
     return this._checkPortalResponse(res);
   },
 
+  async getCourseCredits(params = {}) {
+    await ensureSession();
+    const fd = new FormData();
+    fd.append('cookies', params.cookies || '');
+    if (params.sem) fd.append('sem', params.sem);
+
+    const res = await fetch(this.getApiUrl('/course-credits'), {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: fd
+    });
+
+    return this._checkPortalResponse(res);
+  },
+
   // ── Hall Ticket ──
   async downloadHallTicket(params = {}) {
     await ensureSession();

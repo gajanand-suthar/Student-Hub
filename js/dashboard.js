@@ -670,6 +670,7 @@ export function closeCalSemDropdown() {
 }
 
 export function pickCalSem(sem) {
+  hideCalPopover();
   selectedCalSem = sem;
   syncCalSemDropdownUI();
   closeCalSemDropdown();
@@ -680,6 +681,7 @@ export function pickCalSem(sem) {
 
 export function prevCalMonth() {
   if (currentCalMonthIdx > 0) {
+    hideCalPopover();
     currentCalMonthIdx--;
     renderCalMonth();
   }
@@ -687,6 +689,7 @@ export function prevCalMonth() {
 
 export function nextCalMonth() {
   if (currentCalMonthIdx < CAL_MONTHS.length - 1) {
+    hideCalPopover();
     currentCalMonthIdx++;
     renderCalMonth();
   }
@@ -952,6 +955,7 @@ const DAYS_OF_WEEK = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'f
 
 
 export function toggleHomeSection(section, push = true) {
+  hideCalPopover();
   const sections = ['calendar', 'notices', 'syllabus'];
   const panelTimetable = document.getElementById('panel-timetable');
   const postLwd = isPostLastWorkingDay();
@@ -2304,6 +2308,7 @@ if (typeof window !== 'undefined') {
   window.shareApp = shareApp;
   window.prevCalMonth = prevCalMonth;
   window.nextCalMonth = nextCalMonth;
+  window.hideCalPopover = hideCalPopover;
   window.toggleCalSemDropdown = toggleCalSemDropdown;
   window.closeCalSemDropdown = closeCalSemDropdown;
   window.pickCalSem = pickCalSem;
@@ -2330,7 +2335,22 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  window.addEventListener('resize', updateCalendarLayout);
+  document.addEventListener('click', e => {
+    const pop = document.getElementById('cal-popover');
+    if (!pop || !pop.classList.contains('show')) return;
+    if (pop.contains(e.target) || e.target.closest?.('.cal-day-cell')) return;
+    hideCalPopover();
+  });
+
+  window.addEventListener('resize', () => {
+    hideCalPopover();
+    updateCalendarLayout();
+  });
+
+  const calCarousel = document.getElementById('calendar-carousel');
+  if (calCarousel) {
+    calCarousel.addEventListener('scroll', hideCalPopover, { passive: true });
+  }
   if (typeof ResizeObserver !== 'undefined') {
     const calRo = new ResizeObserver(() => {
       updateCalendarLayout();

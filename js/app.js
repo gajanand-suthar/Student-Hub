@@ -2,7 +2,7 @@
 
 import { initRouter, getCurrentRoute, resolveRoute } from './router.js';
 import { initTheme, initPwa, checkSugUnread, ensureHumanSession } from './shared.js';
-import { initDashboard } from './dashboard.js';
+import { initDashboard, hideCalPopover } from './dashboard.js';
 import { initAttendance } from './attendance.js';
 import { initMoodle } from './moodle.js';
 import { initResults } from './results.js';
@@ -29,6 +29,7 @@ function cleanupView(viewName) {
   if (!viewName) return;
   
   // Close any open modals/overlays
+  hideCalPopover();
   document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
   document.querySelectorAll('.att-modal-overlay').forEach(m => m.style.display = 'none');
   

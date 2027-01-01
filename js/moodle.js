@@ -720,9 +720,20 @@ export function initStickyHeaders() {
       const header = card.querySelector('.section-header');
       if (!header) return;
       const cardRect = card.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
       const isStuck = cardRect.top < listRect.top - 0.25 && cardRect.bottom > listRect.top;
       header.classList.toggle('is-stuck', isStuck);
       card.classList.toggle('has-stuck-header', isStuck);
+      if (isStuck) {
+        // Account for .section-card's 1.5px bottom border so remaining hits 0 when flush
+        const remaining = (cardRect.bottom - 1.5) - headerRect.bottom;
+        const bottomRadius = Math.max(0, Math.min(20, 20 - remaining));
+        header.style.setProperty('--hdr-br', `${bottomRadius.toFixed(1)}px`);
+        header.classList.toggle('is-at-bottom', remaining <= 1);
+      } else {
+        header.style.removeProperty('--hdr-br');
+        header.classList.remove('is-at-bottom');
+      }
     });
   };
 

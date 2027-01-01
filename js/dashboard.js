@@ -322,11 +322,26 @@ function continueBoot() {
 
   const obDob = document.getElementById('ob-dob');
   if (obDob) {
-    obDob.addEventListener('input', function () {
-      let v = this.value.replace(/\D/g, '');
-      if (v.length > 4) this.value = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4, 8);
-      else if (v.length > 2) this.value = v.slice(0, 2) + '/' + v.slice(2);
-      else this.value = v;
+    let prevDobValue = obDob.value || '';
+    obDob.addEventListener('input', function (e) {
+      const isDeleting = e.inputType
+        ? e.inputType.startsWith('delete')
+        : this.value.length < prevDobValue.length;
+      const v = this.value.replace(/\D/g, '').slice(0, 8);
+      if (v.length > 4) {
+        this.value = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4);
+      } else if (v.length === 4) {
+        this.value = isDeleting
+          ? v.slice(0, 2) + '/' + v.slice(2, 4)
+          : v.slice(0, 2) + '/' + v.slice(2, 4) + '/';
+      } else if (v.length > 2) {
+        this.value = v.slice(0, 2) + '/' + v.slice(2);
+      } else if (v.length === 2) {
+        this.value = isDeleting ? v : v + '/';
+      } else {
+        this.value = v;
+      }
+      prevDobValue = this.value;
     });
   }
 

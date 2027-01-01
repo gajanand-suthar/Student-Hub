@@ -347,7 +347,7 @@
   right: -1.5px;
   bottom: 0;
   background: var(--surface);
-  border-radius: 20px 20px 0 0;
+  border-radius: 20px 20px var(--hdr-br, 0px) var(--hdr-br, 0px);
   border: 1.5px solid var(--border);
   box-sizing: border-box;
   box-shadow: 0 4px 6px -4px rgba(0, 0, 0, 0.05);
@@ -369,6 +369,10 @@
 .section-header.is-stuck::after {
   top: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+.section-header.is-stuck.is-at-bottom::after {
+  bottom: -1.5px;
+  border-radius: 20px;
 }
 [data-theme=dark] .section-header.is-stuck::after {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
